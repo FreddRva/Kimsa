@@ -1,0 +1,36 @@
+import 'package:cloud_firestore/cloud_firestore.dart';
+
+class UserModel {
+  final String uid;
+  final String email;
+  final String role; // 'admin', 'waiter', 'kitchen', 'cashier'
+  final String name;
+
+  UserModel({
+    required this.uid,
+    required this.email,
+    required this.role,
+    required this.name,
+  });
+
+  factory UserModel.fromDocument(DocumentSnapshot doc) {
+    if (!doc.exists || doc.data() == null) {
+      return UserModel(uid: doc.id, email: '', role: 'unknown', name: 'Unknown');
+    }
+    final data = doc.data() as Map<String, dynamic>;
+    return UserModel(
+      uid: doc.id,
+      email: data['email'] ?? '',
+      role: data['role'] ?? 'waiter',
+      name: data['name'] ?? 'Usuario Kimsa',
+    );
+  }
+
+  Map<String, dynamic> toMap() {
+    return {
+      'email': email,
+      'role': role,
+      'name': name,
+    };
+  }
+}
