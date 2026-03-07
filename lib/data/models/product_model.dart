@@ -28,7 +28,12 @@ class ProductModel {
       description: json['description'] ?? '',
       categoryId: json['categoryId'] ?? '',
       price: (json['price'] ?? 0).toDouble(),
-      variations: List<Map<String, dynamic>>.from(json['variations'] ?? []),
+      variations: (json['variations'] as List? ?? [])
+          .map((v) => {
+                'name': v['name'] ?? '',
+                'price': (v['price'] as num? ?? 0).toDouble(),
+              })
+          .toList(),
       imageUrl: json['imageUrl'] ?? '',
       isAvailable: json['isAvailable'] ?? true,
     );

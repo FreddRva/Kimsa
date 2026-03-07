@@ -7,6 +7,7 @@ class OrderItem {
   final double unitPrice;
   final double totalItemPrice;
   final String? notes;
+  final String station; // Cocina de destino
 
   OrderItem({
     required this.productId,
@@ -15,6 +16,7 @@ class OrderItem {
     required this.unitPrice,
     required this.totalItemPrice,
     this.notes,
+    this.station = '1',
   });
 
   factory OrderItem.fromJson(Map<String, dynamic> json) {
@@ -25,6 +27,7 @@ class OrderItem {
       unitPrice: (json['unitPrice'] ?? 0).toDouble(),
       totalItemPrice: (json['totalItemPrice'] ?? 0).toDouble(),
       notes: json['notes'],
+      station: json['station'] ?? '1',
     );
   }
 
@@ -36,6 +39,7 @@ class OrderItem {
       'unitPrice': unitPrice,
       'totalItemPrice': totalItemPrice,
       'notes': notes,
+      'station': station,
     };
   }
 }

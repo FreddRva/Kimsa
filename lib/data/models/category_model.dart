@@ -7,6 +7,7 @@ class CategoryModel {
   final String? imageUrl;
   final bool isActive;
   final int sortOrder;
+  final String station; // '1' para Cocina 1, '2' para Cocina 2, etc.
 
   CategoryModel({
     required this.id,
@@ -15,6 +16,7 @@ class CategoryModel {
     this.imageUrl,
     this.isActive = true,
     this.sortOrder = 0,
+    this.station = '1',
   });
 
   factory CategoryModel.fromJson(Map<String, dynamic> json, String id) {
@@ -25,6 +27,7 @@ class CategoryModel {
       imageUrl: json['imageUrl'],
       isActive: json['isActive'] ?? true,
       sortOrder: json['sortOrder'] ?? 0,
+      station: json['station'] ?? '1',
     );
   }
 
@@ -44,6 +47,7 @@ class CategoryModel {
       'imageUrl': imageUrl,
       'isActive': isActive,
       'sortOrder': sortOrder,
+      'station': station,
     };
   }
 }

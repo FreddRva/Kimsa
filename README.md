@@ -1,16 +1,30 @@
-# kisma
+# Kimsa - Restaurante App
 
-A new Flutter project.
+Aplicación Flutter para la gestión de pedidos en restaurantes.
 
-## Getting Started
+## 🚀 Guía de Configuración para Desarrolladores
 
-This project is a starting point for a Flutter application.
+Si acabas de clonar este repositorio, sigue estos pasos para que el proyecto funcione:
 
-A few resources to get you started if this is your first Flutter project:
+### 1. Obtener Secretos (Ignorados por Seguridad)
+Por razones de seguridad, las claves de Firebase NO están en GitHub. Debes solicitarlas al administrador o descargarlas de la consola de Firebase:
+- Descarga `google-services.json` y colócalo en: `android/app/`
+- Descarga `GoogleService-Info.plist` y colócalo en: `ios/Runner/`
 
-- [Lab: Write your first Flutter app](https://docs.flutter.dev/get-started/codelab)
-- [Cookbook: Useful Flutter samples](https://docs.flutter.dev/cookbook)
+### 2. Instalar Dependencias
+Ejecuta el siguiente comando en la raíz del proyecto para descargar todas las librerías necesarias:
+```powershell
+flutter pub get
+```
 
-For help getting started with Flutter development, view the
-[online documentation](https://docs.flutter.dev/), which offers tutorials,
-samples, guidance on mobile development, and a full API reference.
+### 3. Ejecutar el Proyecto
+```powershell
+flutter run
+```
+
+---
+
+## Estructura del Proyecto
+- `lib/providers/`: Lógica de negocio y manejo de temas (colores).
+- `lib/screens/`: Interfaces de usuario.
+- `lib/services/`: Conexiones externas (Firebase, Cloudinary, etc.).

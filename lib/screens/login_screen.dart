@@ -98,13 +98,13 @@ class _LoginScreenState extends State<LoginScreen> with TickerProviderStateMixin
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      backgroundColor: const Color(0xFF050505),
+      backgroundColor: const Color(0xFF030303),
       body: Stack(
         children: [
-          // 1. Moving "Aurora" Background Colors
-          _buildAnimatedBackground(),
-          
-          // 2. Main Glass Content
+          // 1. Dynamic Mesh Gradient Background
+          _buildMeshBackground(),
+
+          // 3. Main Glass Content
           Center(
             child: SingleChildScrollView(
               padding: const EdgeInsets.symmetric(horizontal: 24),
@@ -122,26 +122,32 @@ class _LoginScreenState extends State<LoginScreen> with TickerProviderStateMixin
     );
   }
 
-  Widget _buildAnimatedBackground() {
+  Widget _buildMeshBackground() {
     return AnimatedBuilder(
       animation: _bgController,
       builder: (context, child) {
         return Stack(
           children: [
-            // Blob 1: Red
+            // Deep Red Pulse
             Positioned(
-              top: -100 + (50 * _bgController.value),
-              left: -50 + (100 * (1 - _bgController.value)),
-              child: _buildBlurCircle(400, const Color(0xFF8B0000).withOpacity(0.3)),
+              top: -150 + (100 * _bgController.value),
+              left: -100 + (200 * (1 - _bgController.value)),
+              child: _buildBlurCircle(500, AppColors.red.withOpacity(0.25)),
             ),
-            // Blob 2: Gold/Orange
+            // Amber Pulse
             Positioned(
-              bottom: -50 + (100 * _bgController.value),
-              right: -100 + (50 * (1 - _bgController.value)),
-              child: _buildBlurCircle(450, const Color(0xFFB8860B).withOpacity(0.15)),
+              bottom: -200 + (150 * (1 - _bgController.value)),
+              right: -150 + (250 * _bgController.value),
+              child: _buildBlurCircle(600, AppColors.yellowOrange.withOpacity(0.12)),
             ),
-            // Subtle dark overlay to keep contrast
-            Container(color: Colors.black.withOpacity(0.6)),
+            // Extra subtle violet accent for "Premium" look
+            Positioned(
+              top: 100 + (100 * _bgController.value),
+              right: 100 + (100 * (1 - _bgController.value)),
+              child: _buildBlurCircle(300, Colors.indigo.withOpacity(0.1)),
+            ),
+            // Darkness overlay
+            Container(color: Colors.black.withOpacity(0.5)),
           ],
         );
       },
@@ -167,19 +173,26 @@ class _LoginScreenState extends State<LoginScreen> with TickerProviderStateMixin
 
   Widget _buildLuxuryCard() {
     return ClipRRect(
-      borderRadius: BorderRadius.circular(40),
+      borderRadius: BorderRadius.circular(48),
       child: BackdropFilter(
-        filter: ImageFilter.blur(sigmaX: 40, sigmaY: 40),
+        filter: ImageFilter.blur(sigmaX: 50, sigmaY: 50),
         child: Container(
           width: 450,
           padding: const EdgeInsets.all(48),
           decoration: BoxDecoration(
-            color: Colors.white.withOpacity(0.04),
-            borderRadius: BorderRadius.circular(40),
+            color: Colors.white.withOpacity(0.02),
+            borderRadius: BorderRadius.circular(48),
             border: Border.all(
-              color: Colors.white.withOpacity(0.1),
-              width: 1,
+              color: Colors.white.withOpacity(0.08),
+              width: 1.5,
             ),
+            boxShadow: [
+              BoxShadow(
+                color: Colors.black.withOpacity(0.5),
+                blurRadius: 40,
+                offset: const Offset(0, 20),
+              ),
+            ],
           ),
           child: Form(
             key: _formKey,
@@ -202,17 +215,20 @@ class _LoginScreenState extends State<LoginScreen> with TickerProviderStateMixin
                 const SizedBox(height: 32),
                 
                 // Typography Title
-                const Text(
+                Text(
                   'K I M S A',
                   style: TextStyle(
                     color: Colors.white,
                     fontSize: 32,
-                    fontWeight: FontWeight.w900, // Más sólido para KIMSA
-                    letterSpacing: 12,
+                    fontWeight: FontWeight.w900, 
+                    letterSpacing: 16,
+                    shadows: [
+                      Shadow(color: AppColors.red.withOpacity(0.5), blurRadius: 20)
+                    ],
                   ),
                 ),
                 Text(
-                  'SISTEMA DE GESTIÓN INTELIGENTE',
+                  'SISTEMA DE GESTIÓN DE OTRO NIVEL',
                   style: TextStyle(
                     color: Colors.white.withOpacity(0.4),
                     fontSize: 10,
@@ -285,18 +301,18 @@ class _LoginScreenState extends State<LoginScreen> with TickerProviderStateMixin
               onPressed: () => setState(() => _obscurePassword = !_obscurePassword),
             ) : null,
             filled: true,
-            fillColor: Colors.white.withOpacity(0.03),
-            contentPadding: const EdgeInsets.symmetric(horizontal: 24, vertical: 24),
+            fillColor: Colors.white.withOpacity(0.02),
+            contentPadding: const EdgeInsets.symmetric(horizontal: 24, vertical: 26),
             enabledBorder: OutlineInputBorder(
-              borderRadius: BorderRadius.circular(20),
-              borderSide: BorderSide(color: Colors.white.withOpacity(0.08)),
+              borderRadius: BorderRadius.circular(24),
+              borderSide: BorderSide(color: Colors.white.withOpacity(0.05)),
             ),
             focusedBorder: OutlineInputBorder(
-              borderRadius: BorderRadius.circular(20),
-              borderSide: const BorderSide(color: Color(0xFFC7302B), width: 1.5),
+              borderRadius: BorderRadius.circular(24),
+              borderSide: const BorderSide(color: AppColors.red, width: 2),
             ),
             errorBorder: OutlineInputBorder(
-              borderRadius: BorderRadius.circular(20),
+              borderRadius: BorderRadius.circular(24),
               borderSide: const BorderSide(color: Colors.redAccent),
             ),
           ),
@@ -317,18 +333,20 @@ class _LoginScreenState extends State<LoginScreen> with TickerProviderStateMixin
           width: double.infinity,
           height: 64,
           decoration: BoxDecoration(
-            borderRadius: BorderRadius.circular(20),
+            borderRadius: BorderRadius.circular(24),
             gradient: const LinearGradient(
+              begin: Alignment.topLeft,
+              end: Alignment.bottomRight,
               colors: [
-                Color(0xFFC7302B), // Kimsa Red
-                Color(0xFF8B1A1A), // Dark Deep Red
+                AppColors.red,
+                Color(0xFF8B0000),
               ],
             ),
             boxShadow: [
               BoxShadow(
-                color: const Color(0xFFC7302B).withOpacity(0.4),
-                blurRadius: 20,
-                offset: const Offset(0, 10),
+                color: AppColors.red.withOpacity(0.3),
+                blurRadius: 30,
+                offset: const Offset(0, 15),
               ),
             ],
           ),

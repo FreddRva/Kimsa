@@ -1261,7 +1261,7 @@ class _AdminScreenState extends State<AdminScreen> {
                     children: [
                       Text(
                         product.variations.isNotEmpty
-                            ? 'Desde S/ ${product.variations.map((v) => v["price"] as double).reduce((a, b) => a < b ? a : b).toStringAsFixed(2)}'
+                            ? 'Desde S/ ${product.variations.map((v) => (v["price"] as num).toDouble()).reduce((a, b) => a < b ? a : b).toStringAsFixed(2)}'
                             : 'S/ ${product.price.toStringAsFixed(2)}',
                         style: TextStyle(
                             fontWeight: FontWeight.w600,
@@ -1903,11 +1903,24 @@ class _AdminScreenState extends State<AdminScreen> {
           ),
           const SizedBox(width: 16),
           Expanded(
-            child: Text(category.name,
-                style: TextStyle(
-                    color: textColor,
-                    fontWeight: FontWeight.bold,
-                    fontSize: 14)),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(category.name,
+                    style: TextStyle(
+                        color: textColor,
+                        fontWeight: FontWeight.bold,
+                        fontSize: 14)),
+                Text(
+                  'Cocina ${category.station}',
+                  style: TextStyle(
+                    color: category.station == '1' ? AppColors.red : AppColors.green,
+                    fontSize: 11,
+                    fontWeight: FontWeight.w900,
+                  ),
+                ),
+              ],
+            ),
           ),
           IconButton(
               icon: const Icon(Icons.edit_outlined,
@@ -1929,6 +1942,7 @@ class _AdminScreenState extends State<AdminScreen> {
         TextEditingController(text: isEditing ? category.name : '');
     final orderCtrl = TextEditingController(
         text: isEditing ? category.sortOrder.toString() : '0');
+    String selectedStation = isEditing ? category.station : '1';
     bool isActive = isEditing ? category.isActive : true;
     bool isLoading = false;
     Uint8List? selectedImageBytes;
@@ -2009,7 +2023,22 @@ class _AdminScreenState extends State<AdminScreen> {
                               title: const Text('¿Categoría Activa?'),
                               activeColor: AppColors.green,
                               value: isActive,
-                              onChanged: (v) => setDialogState(() => isActive = v))
+                              onChanged: (v) => setDialogState(() => isActive = v)),
+                          const SizedBox(height: 16),
+                          DropdownButtonFormField<String>(
+                            value: selectedStation,
+                            decoration: const InputDecoration(
+                                labelText: 'Estación de Cocina',
+                                border: OutlineInputBorder(),
+                                prefixIcon: Icon(Icons.soup_kitchen_rounded)),
+                            items: const [
+                              DropdownMenuItem(value: '1', child: Text('Cocina 1 (Pizzas/Alitas)')),
+                              DropdownMenuItem(value: '2', child: Text('Cocina 2 (Piqueos/Mesa)')),
+                            ],
+                            onChanged: (v) {
+                              if (v != null) setDialogState(() => selectedStation = v);
+                            },
+                          ),
                         ],
                       ),
                     ),
@@ -2045,6 +2074,7 @@ class _AdminScreenState extends State<AdminScreen> {
                                         : 'local_pizza',
                                     imageUrl: finalImageUrl,
                                     sortOrder: int.tryParse(orderCtrl.text) ?? 0,
+                                    station: selectedStation,
                                     isActive: isActive);
 
                                 if (isEditing)

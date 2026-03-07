@@ -166,3 +166,95 @@ exports.notifyCashierOnOrderDelivered = onDocumentUpdated('orders/{orderId}', as
         console.error('Error enviando notificación a caja:', error);
     }
 });
+
+/**
+ * Función 4: Notificar a CAJA cuando el mozo solicita la cuenta
+ * Se activa cuando el status cambia a 'waiting_payment' y existe requestedAccountAt
+ */
+exports.notifyCashierOnRequestAccount = onDocumentUpdated('orders/{orderId}', async (event) => {
+    const before = event.data?.before.data();
+    const after = event.data?.after.data();
+
+    if (!before || !after) return;
+    if (before.status === after.status) return;
+    if (after.status !== 'waiting_payment') return;
+
+    const tableNumber = after.tableNumber ?? '?';
+    const waiterName = after.waiterName ?? 'Mozo';
+    const total = Number(after.total ?? 0).toFixed(2);
+
+    console.log(`Cuenta solicitada para mesa ${tableNumber}: ${event.params.orderId}`);
+
+    const message = {
+        topic: 'cashier_orders',
+        notification: {
+            title: `💰 Mesa ${tableNumber} — Lista para Cobrar`,
+            body: `Mozo ${waiterName} solicitó la cuenta. Total: S/ ${total}`,
+        },
+        data: {
+            type: 'request_account',
+            orderId: event.params.orderId,
+            tableNumber: String(tableNumber),
+            waiterName: String(waiterName),
+            total: String(total),
+        },
+        android: {
+            notification: {
+                channelId: 'cashier_channel',
+                priority: 'high',
+                sound: 'default',
+            },
+        },
+    };
+
+    try {
+        await getMessaging().send(message);
+        console.log('Notificación de cuenta enviada a caja');
+    } catch (error) {
+        console.error('Error enviando notificación de cuenta:', error);
+    }
+});
+
+/**
+ * Función 5: Notificar a COCINA cuando un pedido es anulado
+ * Se activa cuando el status cambia a 'cancelled'
+ */
+exports.notifyKitchenOnOrderCancelled = onDocumentUpdated('orders/{orderId}', async (event) => {
+    const before = event.data?.before.data();
+    const after = event.data?.after.data();
+
+    if (!before || !after) return;
+    if (before.status === after.status) return;
+    if (after.status !== 'cancelled') return;
+
+    const tableNumber = after.tableNumber ?? '?';
+
+    console.log(`Pedido ANULADO para mesa ${tableNumber}: ${event.params.orderId}`);
+
+    const message = {
+        topic: 'kitchen_orders',
+        notification: {
+            title: `❌ Pedido ANULADO — Mesa ${tableNumber}`,
+            body: 'El pedido ha sido cancelado por el cajero/administrador.',
+        },
+        data: {
+            type: 'order_cancelled',
+            orderId: event.params.orderId,
+            tableNumber: String(tableNumber),
+        },
+        android: {
+            notification: {
+                channelId: 'kitchen_channel',
+                priority: 'high',
+                sound: 'default',
+            },
+        },
+    };
+
+    try {
+        await getMessaging().send(message);
+        console.log('Notificación de anulación enviada a cocina');
+    } catch (error) {
+        console.error('Error enviando notificación de anulación:', error);
+    }
+});

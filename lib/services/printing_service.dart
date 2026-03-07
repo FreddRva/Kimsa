@@ -73,6 +73,51 @@ class PrintingService {
     debugPrint('🖨️ Impresión finalizada (Corte de papel)');
   }
 
+  /// Imprime el ticket para la COCINA (Comanda)
+  /// Agrupa los productos por su ESTACIÓN de destino (1 o 2)
+  static Future<void> printKitchenTicket(OrderModel order) async {
+    debugPrint('🖨️ Imprimiendo Comanda para Cocina - Mesa ${order.tableNumber}');
+
+    // 1. Cabecera de Comanda
+    _printLine('--------------------------------', align: 'center');
+    _printLine('COMANDA DE COCINA', align: 'center', bold: true, size: 'large');
+    _printLine('Mesa: ${order.isDelivery ? (order.customerName ?? "Para Llevar") : order.tableNumber}', align: 'center', bold: true);
+    _printLine('Atendido por: ${order.waiterName}', align: 'center');
+    _printLine('Fecha: ${DateFormat('HH:mm:ss').format(order.createdAt ?? DateTime.now())}', align: 'center');
+    _printLine('--------------------------------', align: 'center');
+
+    // 2. Agrupación por Estación
+    final stations = order.items.map((e) => e.station).toSet().toList()..sort();
+
+    for (var station in stations) {
+      final stationItems = order.items.where((i) => i.station == station).toList();
+      if (stationItems.isEmpty) continue;
+
+      _printLine('>>> ESTACION COCINA $station <<<', align: 'center', bold: true);
+      _printLine('CANT | PRODUCTO', bold: true);
+      
+      for (var item in stationItems) {
+        final cant = item.quantity.toString().padRight(4);
+        final name = item.productName.toUpperCase();
+        _printLine('$cant $name');
+
+        if (item.notes != null && item.notes!.isNotEmpty) {
+          _printLine('   - NOTA: ${item.notes!}', bold: true);
+        }
+      }
+      _printLine('................................', align: 'center');
+    }
+
+    if (order.notes != null && order.notes!.isNotEmpty) {
+      _printLine('NOTAS GENERALES:', bold: true);
+      _printLine(order.notes!);
+      _printLine('--------------------------------', align: 'center');
+    }
+
+    _printLine('\n\n\n'); // Espacio para corte
+    debugPrint('🖨️ Comanda enviada a impresora');
+  }
+
   /// Función auxiliar para simular el envío de comandos a la impresora
   static void _printLine(String text, {String align = 'left', bool bold = false, String size = 'normal'}) {
     // Aquí irían los comandos ESC/POS reales. Por ahora solo imprimimos en consola.

@@ -10,6 +10,7 @@ import '../providers/order_provider.dart';
 import '../data/models/order_model.dart';
 import '../providers/table_provider.dart';
 import '../data/models/table_model.dart';
+import '../data/models/category_model.dart';
 import '../core/app_colors.dart';
 import '../providers/theme_provider.dart';
 import 'package:cached_network_image/cached_network_image.dart';
@@ -24,10 +25,12 @@ class WaiterScreen extends StatefulWidget {
 
 class _WaiterScreenState extends State<WaiterScreen> with TickerProviderStateMixin {
   int _selectedCategoryIndex = 0;
+  String _selectedCategory = 'TODAS';
   String _searchQuery = '';
   TableModel? _selectedTable;
   bool _showMobileSearch = false;
   bool _isDelivery = false;      // Para llevar
+  bool _isPopular = false;       // Filtro populares
   String? _customerName;         // Nombre del cliente (para llevar)
 
   late AnimationController _bgController;
@@ -60,6 +63,14 @@ class _WaiterScreenState extends State<WaiterScreen> with TickerProviderStateMix
   }
 
   void _addItem(ProductModel product, {String? variationName, double? variationPrice}) {
+    // Buscar la categoría del producto para obtener la estación
+    final cats = context.read<CategoryProvider>().categories;
+    final category = cats.firstWhere(
+      (c) => c.id == product.categoryId,
+      orElse: () => CategoryModel(id: '', name: '', iconName: '', station: '1'),
+    );
+    final station = category.station;
+
     // Para llevar: no necesita mesa, pero sí nombre de cliente
     if (_isDelivery) {
       if (_customerName == null || _customerName!.isEmpty) {
@@ -82,6 +93,7 @@ class _WaiterScreenState extends State<WaiterScreen> with TickerProviderStateMix
       1, 
       variationName: variationName, 
       variationPrice: variationPrice,
+      station: station,
     );
   }
 
@@ -190,31 +202,80 @@ class _WaiterScreenState extends State<WaiterScreen> with TickerProviderStateMix
                   final table = provider.tables[index];
                   final isSelected = _selectedTable?.id == table.id;
                   
-                  final bool isOccupied = orderProv.activeOrders.any(
-                    (o) => o.tableId == table.id && o.status != 'paid' && o.status != 'cancelled'
+                  final bool isWaitingPayment = orderProv.activeOrders.any(
+                    (o) => o.tableId == table.id && o.status == 'waiting_payment'
                   );
+                  final bool isPreparing = orderProv.activeOrders.any(
+                    (o) => o.tableId == table.id && (o.status == 'pending' || o.status == 'preparing' || o.status == 'ready' || o.status == 'delivered')
+                  );
+                  
+                  Color statusColor = isDark ? Colors.white.withOpacity(0.05) : Colors.white;
+                  Color iconColor = isDark ? Colors.white38 : AppColors.darkGrey;
+                  String statusLabel = 'LIBRE';
+                  
+                  if (isWaitingPayment) {
+                    statusColor = AppColors.red.withOpacity(0.2);
+                    iconColor = AppColors.red;
+                    statusLabel = 'CUENTA';
+                  } else if (isPreparing) {
+                    statusColor = Colors.orange.withOpacity(0.2);
+                    iconColor = Colors.orange;
+                    statusLabel = 'OCUPADA';
+                  } else {
+                    statusColor = AppColors.green.withOpacity(0.15);
+                    iconColor = AppColors.green;
+                  }
+
+                  if (isSelected) {
+                    statusColor = AppColors.red;
+                    iconColor = Colors.white;
+                  }
                   
                   return GestureDetector(
                     onTap: () {
-                      if (isOccupied) {
-                        Navigator.pop(context); // Cierra selección de mesa
+                      if (isPreparing || isWaitingPayment) {
+                        Navigator.pop(context);
                         _showOccupiedTableOptions(table);
                       } else {
                         setState(() => _selectedTable = table);
                         Navigator.pop(context);
                       }
                     },
-                    child: Container(
+                    child: AnimatedContainer(
+                      duration: const Duration(milliseconds: 300),
                       decoration: BoxDecoration(
-                        color: isSelected ? AppColors.red.withOpacity(0.3) : (isDark ? Colors.white.withOpacity(0.05) : Colors.white),
-                        borderRadius: BorderRadius.circular(16),
-                        border: Border.all(color: isSelected ? AppColors.red : (isDark ? Colors.white10 : AppColors.lightGrey)),
+                        color: statusColor,
+                        borderRadius: BorderRadius.circular(24),
+                        border: Border.all(
+                          color: isSelected ? AppColors.red : (isDark ? Colors.white.withOpacity(0.1) : AppColors.lightGrey.withOpacity(0.5)),
+                          width: isSelected ? 2 : 1.5,
+                        ),
+                        boxShadow: isSelected ? [
+                          BoxShadow(color: AppColors.red.withOpacity(0.3), blurRadius: 15, offset: const Offset(0, 8))
+                        ] : [],
                       ),
                       child: Column(
                         mainAxisAlignment: MainAxisAlignment.center,
                         children: [
-                          Icon(Icons.table_bar_rounded, color: isSelected ? (isDark ? Colors.white : AppColors.red) : (isOccupied ? textColor.withOpacity(0.2) : textColor), size: 20),
-                          Text('${table.tableNumber}', style: TextStyle(color: isSelected ? (isDark ? Colors.white : AppColors.red) : (isOccupied ? textColor.withOpacity(0.2) : textColor), fontWeight: FontWeight.bold)),
+                          Icon(Icons.table_bar_rounded, color: iconColor, size: 28),
+                          const SizedBox(height: 4),
+                          Text(
+                            '${table.tableNumber}', 
+                            style: TextStyle(
+                              color: isSelected ? Colors.white : (isDark ? Colors.white : AppColors.darkGrey), 
+                              fontWeight: FontWeight.w900,
+                              fontSize: 18,
+                            )
+                          ),
+                          Text(
+                            statusLabel, 
+                            style: TextStyle(
+                              color: isSelected ? Colors.white70 : iconColor.withOpacity(0.7), 
+                              fontWeight: FontWeight.w900,
+                              fontSize: 9,
+                              letterSpacing: 0.5,
+                            )
+                          ),
                         ],
                       ),
                     ),
@@ -296,12 +357,14 @@ class _WaiterScreenState extends State<WaiterScreen> with TickerProviderStateMix
   Widget build(BuildContext context) {
     final size = MediaQuery.sizeOf(context);
     final isDesktop = size.width > 1000;
+    final themeProv = context.watch<ThemeProvider>();
+    final isDark = themeProv.isDarkMode('waiter');
 
     return Scaffold(
-      backgroundColor: Theme.of(context).scaffoldBackgroundColor,
+      backgroundColor: isDark ? const Color(0xFF020202) : const Color(0xFFF1F3F5),
       body: Stack(
         children: [
-          _buildAnimatedBackground(),
+          if (isDark) _buildAnimatedBackground(),
           SafeArea(child: isDesktop ? _buildDesktopLayout() : _buildMobileLayout()),
         ],
       ),
@@ -322,6 +385,43 @@ class _WaiterScreenState extends State<WaiterScreen> with TickerProviderStateMix
           },
         ),
       ) : null,
+    );
+  }
+
+  Widget _buildAnimatedBackground() {
+    return AnimatedBuilder(
+      animation: _bgController,
+      builder: (context, child) {
+        return Stack(
+          children: [
+            Positioned(
+              top: -200 + (100 * _bgController.value),
+              left: -100 + (200 * (1 - _bgController.value)),
+              child: _buildBlurCircle(600, AppColors.red.withOpacity(0.12)),
+            ),
+            Positioned(
+              bottom: -250 + (150 * (1 - _bgController.value)),
+              right: -150 + (250 * _bgController.value),
+              child: _buildBlurCircle(700, Colors.indigo.withOpacity(0.08)),
+            ),
+            Container(color: Colors.black.withOpacity(0.7)),
+          ],
+        );
+      },
+    );
+  }
+
+
+  Widget _buildBlurCircle(double size, Color color) {
+    return Container(
+      width: size,
+      height: size,
+      decoration: BoxDecoration(
+        shape: BoxShape.circle,
+        boxShadow: [
+          BoxShadow(color: color, blurRadius: 150, spreadRadius: 50),
+        ],
+      ),
     );
   }
 
@@ -362,47 +462,21 @@ class _WaiterScreenState extends State<WaiterScreen> with TickerProviderStateMix
     );
   }
 
-  Widget _buildAnimatedBackground() {
-    final isDark = context.watch<ThemeProvider>().isDarkMode('waiter');
-    return AnimatedBuilder(
-      animation: _bgController,
-      builder: (context, child) => Stack(
-        children: [
-          Positioned.fill(child: Container(color: isDark ? const Color(0xFF0A0A0A) : AppColors.background)),
-          Positioned(
-            top: -100 + (50 * _bgController.value),
-            left: -50 + (100 * (1 - _bgController.value)),
-            child: _buildBlurCircle(400, (isDark ? const Color(0xFF8B0000) : AppColors.red).withOpacity(isDark ? 0.1 : 0.05)),
-          ),
-          Positioned(
-            bottom: -50 + (50 * (1 - _bgController.value)),
-            right: -50 + (100 * _bgController.value),
-            child: _buildBlurCircle(300, (isDark ? const Color(0xFF4B0082) : AppColors.yellow).withOpacity(isDark ? 0.08 : 0.05)),
-          ),
-        ],
-      ),
-    );
-  }
-
-  Widget _buildBlurCircle(double size, Color color) {
-    return Container(
-      width: size, height: size,
-      decoration: BoxDecoration(shape: BoxShape.circle, boxShadow: [BoxShadow(color: color, blurRadius: 100, spreadRadius: 50)]),
-    );
-  }
-
   Widget _buildSidebar() {
     final isDark = context.watch<ThemeProvider>().isDarkMode('waiter');
     return Container(
       width: 110,
       decoration: BoxDecoration(
-        color: isDark ? Colors.white.withOpacity(0.02) : Colors.white, 
-        border: Border(right: BorderSide(color: isDark ? Colors.white.withOpacity(0.05) : AppColors.lightGrey))
+        color: isDark ? Colors.white.withOpacity(0.01) : Colors.white, 
+        border: Border(right: BorderSide(color: isDark ? Colors.white.withOpacity(0.05) : AppColors.lightGrey.withOpacity(0.5))),
+        boxShadow: !isDark ? [BoxShadow(color: Colors.black.withOpacity(0.02), blurRadius: 10)] : [],
       ),
       child: Column(
         children: [
           const SizedBox(height: 32),
-          Image.asset('assets/images/Logo.png', height: 50),
+          isDark 
+            ? Image.asset('assets/images/Logo.png', height: 40)
+            : Image.asset('assets/images/Logo.png', height: 40, color: AppColors.red), // Acento rojo en logo si es claro
           const SizedBox(height: 48),
           Expanded(child: _buildCategoryList(isVertical: true)),
         ],
@@ -411,61 +485,86 @@ class _WaiterScreenState extends State<WaiterScreen> with TickerProviderStateMix
   }
 
   Widget _buildCategoryList({required bool isVertical}) {
-    final isDark = context.watch<ThemeProvider>().isDarkMode('waiter');
     return Consumer<CategoryProvider>(
       builder: (context, provider, _) {
-        if (provider.isLoading) return const Center(child: CircularProgressIndicator(color: AppColors.red));
-        final cats = provider.categories.where((c) => c.isActive).toList();
+        final categories = provider.categories.where((c) => c.isActive).toList();
         return ListView.builder(
           scrollDirection: isVertical ? Axis.vertical : Axis.horizontal,
-          padding: const EdgeInsets.symmetric(horizontal: 12),
-          itemCount: cats.length,
-          itemBuilder: (context, index) {
-            final isSelected = _selectedCategoryIndex == index;
-            final textColor = isSelected ? (isDark ? Colors.white : AppColors.red) : (isDark ? Colors.white24 : AppColors.grey);
-            return GestureDetector(
-              onTap: () => setState(() => _selectedCategoryIndex = index),
-              child: AnimatedContainer(
-                duration: const Duration(milliseconds: 300),
-                margin: isVertical ? const EdgeInsets.only(bottom: 20) : const EdgeInsets.only(right: 12),
-                padding: const EdgeInsets.symmetric(vertical: 12, horizontal: 16),
-                decoration: BoxDecoration(
-                  color: isSelected ? AppColors.red.withOpacity(isDark ? 0.15 : 0.05) : Colors.transparent,
-                  borderRadius: BorderRadius.circular(16),
-                  border: Border.all(color: isSelected ? AppColors.red.withOpacity(0.3) : Colors.transparent),
-                ),
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    Container(
-                      width: 40,
-                      height: 40,
-                      decoration: BoxDecoration(
-                        color: isSelected ? AppColors.red.withOpacity(0.1) : (isDark ? Colors.white.withOpacity(0.05) : Colors.white),
-                        borderRadius: BorderRadius.circular(10),
-                        border: !isDark && !isSelected ? Border.all(color: AppColors.lightGrey) : null,
-                        image: cats[index].imageUrl != null && cats[index].imageUrl!.isNotEmpty
-                          ? DecorationImage(
-                              image: CachedNetworkImageProvider(
-                                ImageUtils.getOptimizedUrl(cats[index].imageUrl!, width: 150)
-                              ), 
-                              fit: BoxFit.cover
-                            )
-                          : null,
-                      ),
-                      child: (cats[index].imageUrl == null || cats[index].imageUrl!.isEmpty)
-                        ? Icon(_getCategoryIcon(cats[index].iconName), color: isSelected ? AppColors.red : (isDark ? Colors.white24 : AppColors.lightGrey), size: 24)
-                        : null,
-                    ),
-                    const SizedBox(height: 4),
-                    Text(cats[index].name.toUpperCase(), style: TextStyle(color: textColor, fontSize: 8, fontWeight: FontWeight.bold, letterSpacing: 1), textAlign: TextAlign.center),
-                  ],
-                ),
-              ),
-            );
-          },
+          padding: EdgeInsets.symmetric(horizontal: isVertical ? 12 : 16, vertical: 8),
+          itemCount: categories.length + 1,
+          itemBuilder: (context, i) {
+            if (i == 0) return _buildCategoryPill(null, 'TODAS', isVertical);
+            final cat = categories[i - 1];
+            return _buildCategoryPill(cat, cat.name, isVertical);
+          }
         );
       },
+    );
+  }
+
+  Widget _buildCategoryPill(CategoryModel? category, String name, bool isVertical) {
+    bool isSel = _selectedCategory == name;
+    final themeProv = context.watch<ThemeProvider>();
+    final isDark = themeProv.isDarkMode('waiter');
+    
+    return GestureDetector(
+      onTap: () => setState(() { _selectedCategory = name; _isPopular = false; }),
+      child: AnimatedContainer(
+        duration: const Duration(milliseconds: 300),
+        margin: EdgeInsets.only(
+          right: isVertical ? 0 : 12, 
+          bottom: isVertical ? 16 : 0,
+          left: isVertical ? 10 : 0,
+        ),
+        padding: const EdgeInsets.all(8),
+        decoration: BoxDecoration(
+          color: isSel 
+              ? AppColors.red.withOpacity(isDark ? 0.15 : 0.08) 
+              : (isDark ? Colors.white.withOpacity(0.01) : Colors.white),
+          borderRadius: BorderRadius.circular(20),
+          border: Border.all(
+            color: isSel ? AppColors.red : (isDark ? Colors.white.withOpacity(0.05) : AppColors.lightGrey),
+            width: isSel ? 2 : 1,
+          ),
+          boxShadow: isSel ? [
+            BoxShadow(color: AppColors.red.withOpacity(0.2), blurRadius: 15, offset: const Offset(0, 5))
+          ] : [],
+        ),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Container(
+              width: 44,
+              height: 44,
+              decoration: BoxDecoration(
+                borderRadius: BorderRadius.circular(14),
+                color: isDark ? Colors.black26 : AppColors.background,
+              ),
+              clipBehavior: Clip.antiAlias,
+              child: (category != null && category.imageUrl != null && category.imageUrl!.isNotEmpty)
+                  ? CachedNetworkImage(
+                      imageUrl: ImageUtils.getOptimizedUrl(category.imageUrl!, width: 100),
+                      fit: BoxFit.cover,
+                      placeholder: (context, url) => Center(child: CircularProgressIndicator(strokeWidth: 1, color: AppColors.red.withOpacity(0.2))),
+                      errorWidget: (context, url, err) => Icon(_getCategoryIcon(name), color: isSel ? AppColors.red : (isDark ? Colors.white24 : Colors.black26), size: 20),
+                    )
+                  : Icon(_getCategoryIcon(name), color: isSel ? AppColors.red : (isDark ? Colors.white24 : Colors.black26), size: 20),
+            ),
+            const SizedBox(height: 8),
+            Text(
+              name.toUpperCase(), 
+              style: TextStyle(
+                color: isSel ? (isDark ? Colors.white : AppColors.darkGrey) : (isDark ? Colors.white.withOpacity(0.35) : Colors.black38), 
+                fontSize: 8, 
+                fontWeight: FontWeight.w900,
+                letterSpacing: 0.5,
+              ),
+              textAlign: TextAlign.center,
+              overflow: TextOverflow.ellipsis,
+            ),
+          ],
+        ),
+      ),
     );
   }
 
@@ -495,7 +594,7 @@ class _WaiterScreenState extends State<WaiterScreen> with TickerProviderStateMix
 
   Widget _buildTitleInfo(bool isDesktop) {
     final isDark = context.watch<ThemeProvider>().isDarkMode('waiter');
-    final textColor = isDark ? Colors.white : AppColors.darkGrey;
+    final textColor = isDark ? Colors.white : AppColors.headerDark;
     return Expanded(
       child: Column(
         mainAxisAlignment: MainAxisAlignment.center,
@@ -508,9 +607,9 @@ class _WaiterScreenState extends State<WaiterScreen> with TickerProviderStateMix
               Text('KIMSA',
                   style: TextStyle(
                       color: textColor,
-                      fontSize: isDesktop ? 24 : 18,
+                      fontSize: 28,
                       fontWeight: FontWeight.w900,
-                      letterSpacing: isDesktop ? 8 : 2)),
+                      letterSpacing: 12)),
               const SizedBox(width: 8),
               Flexible(
                 child: StreamBuilder<DateTime>(
@@ -520,9 +619,9 @@ class _WaiterScreenState extends State<WaiterScreen> with TickerProviderStateMix
                     return Text(
                       DateFormat('HH:mm:ss').format(now),
                       style: TextStyle(
-                          color: textColor.withOpacity(0.6),
-                          fontWeight: FontWeight.bold,
-                          fontSize: isDesktop ? 13 : 10,
+                          color: textColor.withOpacity(0.4),
+                          fontWeight: FontWeight.w900,
+                          fontSize: 14,
                           letterSpacing: 1),
                     );
                   },
@@ -533,10 +632,10 @@ class _WaiterScreenState extends State<WaiterScreen> with TickerProviderStateMix
           Text(DateFormat('EEEE, d MMMM').format(DateTime.now()).toUpperCase(),
               overflow: TextOverflow.ellipsis,
               style: TextStyle(
-                  color: textColor.withOpacity(0.2),
-                  fontSize: 9,
-                  fontWeight: FontWeight.bold,
-                  letterSpacing: isDesktop ? 2 : 1)),
+                  color: textColor.withOpacity(0.15),
+                  fontSize: 10,
+                  fontWeight: FontWeight.w900,
+                  letterSpacing: 2)),
         ],
       ),
     );
@@ -544,23 +643,23 @@ class _WaiterScreenState extends State<WaiterScreen> with TickerProviderStateMix
 
   Widget _buildSearchBox({bool isDesktop = true}) {
     final isDark = context.watch<ThemeProvider>().isDarkMode('waiter');
-    final textColor = isDark ? Colors.white : AppColors.darkGrey;
     return Container(
-      width: isDesktop ? 300 : double.infinity, 
+      width: isDesktop ? 300 : double.infinity,
       height: 48,
       decoration: BoxDecoration(
-        color: isDark ? Colors.white.withOpacity(0.03) : Colors.white, 
-        borderRadius: BorderRadius.circular(12), 
-        border: Border.all(color: isDark ? Colors.white10 : AppColors.lightGrey)
+        color: isDark ? Colors.white.withOpacity(0.02) : Colors.black.withOpacity(0.04),
+        borderRadius: BorderRadius.circular(16),
+        border: Border.all(color: isDark ? Colors.white.withOpacity(0.08) : Colors.black.withOpacity(0.05)),
       ),
-      padding: const EdgeInsets.symmetric(horizontal: 16),
       child: TextField(
-        onChanged: (v) => setState(() => _searchQuery = v),
-        style: TextStyle(color: textColor, fontSize: 13),
+        onChanged: (val) => setState(() => _searchQuery = val),
+        style: TextStyle(color: isDark ? Colors.white : AppColors.headerDark, fontSize: 13, fontWeight: FontWeight.bold),
         decoration: InputDecoration(
-          hintStyle: TextStyle(color: textColor.withOpacity(0.5), letterSpacing: 2), 
-          border: InputBorder.none, 
-          icon: Icon(Icons.search, color: isDark ? Colors.white24 : AppColors.grey, size: 18)
+          hintText: 'BUSCAR PRODUCTO...',
+          hintStyle: TextStyle(color: isDark ? Colors.white.withOpacity(0.2) : Colors.black26, fontSize: 11, fontWeight: FontWeight.w900, letterSpacing: 1),
+          prefixIcon: Icon(Icons.search, color: isDark ? Colors.white.withOpacity(0.3) : Colors.black26, size: 18),
+          border: InputBorder.none,
+          contentPadding: const EdgeInsets.symmetric(vertical: 14),
         ),
       ),
     );
@@ -649,9 +748,9 @@ class _WaiterScreenState extends State<WaiterScreen> with TickerProviderStateMix
     final textColor = isDark ? Colors.white : AppColors.darkGrey;
     // Estado de bloqueo mutuo
     final mesaActive = _selectedTable != null;
-    final llevarlActive = _isDelivery;
+    final llevarActive = _isDelivery;
     // Uno activo bloquea al otro
-    final mesaLocked = llevarlActive;    // llevar activo → mesa bloqueada
+    final mesaLocked = llevarActive;    // llevar activo → mesa bloqueada
     final llevarLocked = mesaActive;     // mesa activa → llevar bloqueado
 
     return Padding(
@@ -714,11 +813,11 @@ class _WaiterScreenState extends State<WaiterScreen> with TickerProviderStateMix
                   decoration: BoxDecoration(
                     color: llevarLocked
                         ? (isDark ? Colors.white.withOpacity(0.02) : Colors.grey.withOpacity(0.07))
-                        : (llevarlActive
+                        : (llevarActive
                             ? Colors.orange.withOpacity(0.85)
                             : (isDark ? Colors.white.withOpacity(0.05) : Colors.white)),
                     borderRadius: BorderRadius.circular(12),
-                    border: !llevarlActive && !llevarLocked && !isDark
+                    border: !llevarActive && !llevarLocked && !isDark
                         ? Border.all(color: AppColors.lightGrey)
                         : null,
                   ),
@@ -726,15 +825,53 @@ class _WaiterScreenState extends State<WaiterScreen> with TickerProviderStateMix
                     Icon(Icons.shopping_bag_outlined,
                         color: llevarLocked
                             ? (isDark ? Colors.white12 : Colors.black12)
-                            : (llevarlActive ? Colors.white : (isDark ? Colors.white38 : AppColors.darkGrey.withOpacity(0.5))),
+                            : (llevarActive ? Colors.white : (isDark ? Colors.white38 : AppColors.darkGrey.withOpacity(0.5))),
                         size: 16),
                     const SizedBox(width: 8),
                     Text(
-                      llevarlActive && _customerName != null ? '${_customerName!.toUpperCase()}  ✕' : 'LLEVAR',
+                      llevarActive && _customerName != null ? '${_customerName!.toUpperCase()}  ✕' : 'LLEVAR',
                       style: TextStyle(
                           color: llevarLocked
                               ? (isDark ? Colors.white12 : Colors.black12)
-                              : (llevarlActive ? Colors.white : (isDark ? Colors.white38 : AppColors.darkGrey.withOpacity(0.5))),
+                              : (llevarActive ? Colors.white : (isDark ? Colors.white38 : AppColors.darkGrey.withOpacity(0.5))),
+                          fontWeight: FontWeight.bold,
+                          fontSize: 11),
+                    ),
+                  ]),
+                ),
+              ),
+              const SizedBox(width: 10),
+              // ── Botón POPULARES ──
+              GestureDetector(
+                onTap: () => setState(() { 
+                  _isPopular = !_isPopular; 
+                  if (_isPopular) {
+                    _selectedCategory = 'TODAS';
+                    _selectedCategoryIndex = 0;
+                  }
+                }),
+                child: AnimatedContainer(
+                  duration: const Duration(milliseconds: 200),
+                  padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+                  decoration: BoxDecoration(
+                    color: _isPopular
+                        ? Colors.amber.withOpacity(0.85)
+                        : (isDark ? Colors.white.withOpacity(0.05) : Colors.white),
+                    borderRadius: BorderRadius.circular(12),
+                    border: !_isPopular && !isDark
+                        ? Border.all(color: AppColors.lightGrey)
+                        : null,
+                    boxShadow: _isPopular ? [BoxShadow(color: Colors.amber.withOpacity(0.3), blurRadius: 10)] : [],
+                  ),
+                  child: Row(children: [
+                    Icon(Icons.local_fire_department_rounded,
+                        color: _isPopular ? Colors.white : (isDark ? Colors.white38 : Colors.black38),
+                        size: 16),
+                    const SizedBox(width: 8),
+                    Text(
+                      'POPULARES',
+                      style: TextStyle(
+                          color: _isPopular ? Colors.white : (isDark ? Colors.white38 : Colors.black38),
                           fontWeight: FontWeight.bold,
                           fontSize: 11),
                     ),
@@ -827,10 +964,20 @@ class _WaiterScreenState extends State<WaiterScreen> with TickerProviderStateMix
 
   Widget _buildProductGrid({required bool isDesktop}) {
     final products = context.watch<ProductProvider>().products;
-    final cats = context.watch<CategoryProvider>().categories;
-    if (cats.isEmpty) return const SizedBox();
-    final activeId = cats[_selectedCategoryIndex].id;
-    final filtered = products.where((p) => p.categoryId == activeId && p.name.toLowerCase().contains(_searchQuery.toLowerCase())).toList();
+    final catsProvider = context.watch<CategoryProvider>();
+    List<ProductModel> filtered;
+    
+    if (_isPopular) {
+      // Simulate popular: items marked as popular or just first 10
+      filtered = products.where((p) => p.isAvailable && p.name.toLowerCase().contains(_searchQuery.toLowerCase())).toList();
+      filtered.sort((a, b) => b.price.compareTo(a.price)); // Fake sorting for "popular"
+      filtered = filtered.take(10).toList();
+    } else if (_selectedCategory == 'TODAS') {
+      filtered = products.where((p) => p.isAvailable && p.name.toLowerCase().contains(_searchQuery.toLowerCase())).toList();
+    } else {
+      final activeCat = catsProvider.categories.firstWhere((c) => c.name == _selectedCategory, orElse: () => catsProvider.categories.first);
+      filtered = products.where((p) => p.categoryId == activeCat.id && p.isAvailable && p.name.toLowerCase().contains(_searchQuery.toLowerCase())).toList();
+    }
 
     return GridView.builder(
       gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
@@ -848,100 +995,109 @@ class _WaiterScreenState extends State<WaiterScreen> with TickerProviderStateMix
     final themeProv = context.watch<ThemeProvider>();
     final isDark = themeProv.isDarkMode('waiter');
     final textColor = isDark ? Colors.white : AppColors.darkGrey;
-    final cardBg = isDark ? Colors.white.withOpacity(0.03) : Colors.white;
-    final cardBorder = isDark ? Colors.white.withOpacity(0.05) : AppColors.lightGrey;
+    final cardBg = isDark ? Colors.white.withOpacity(0.02) : Colors.white;
+    final cardBorder = isDark ? Colors.white.withOpacity(0.08) : AppColors.lightGrey.withOpacity(0.5);
 
-    return Container(
+    return AnimatedContainer(
+      duration: const Duration(milliseconds: 300),
       decoration: BoxDecoration(
         color: cardBg, 
-        borderRadius: BorderRadius.circular(24), 
-        border: Border.all(color: cardBorder),
-        boxShadow: isDark ? null : [BoxShadow(color: Colors.black.withOpacity(0.05), blurRadius: 10, offset: const Offset(0, 4))],
+        borderRadius: BorderRadius.circular(32), 
+        border: Border.all(color: cardBorder, width: 1.5),
+        boxShadow: isDark ? [
+          BoxShadow(color: Colors.black.withOpacity(0.4), blurRadius: 30, offset: const Offset(0, 15))
+        ] : [
+          BoxShadow(color: Colors.black.withOpacity(0.05), blurRadius: 15, offset: const Offset(0, 8))
+        ],
       ),
-      child: Column(
-        children: [
-          Expanded(
-            child: Hero(
-              tag: 'prod_${p.id}', 
-              child: p.imageUrl.isNotEmpty 
-                ? Padding(
-                    padding: const EdgeInsets.only(top: 12),
-                    child: CachedNetworkImage(
-                      imageUrl: ImageUtils.getOptimizedUrl(p.imageUrl, width: 300),
-                      height: 80,
-                      fit: BoxFit.contain,
-                      placeholder: (context, url) => Center(child: CircularProgressIndicator(strokeWidth: 2, color: AppColors.red.withOpacity(0.3))),
-                      errorWidget: (context, url, error) => Icon(Icons.restaurant, color: isDark ? Colors.white10 : Colors.black12, size: 40),
-                    ),
-                  ) 
-                : Icon(Icons.restaurant, color: isDark ? Colors.white10 : Colors.black12, size: 60)
-            )
-          ),
-          Padding(
+      child: ClipRRect(
+        borderRadius: BorderRadius.circular(32),
+        child: BackdropFilter(
+          filter: ImageFilter.blur(sigmaX: 10, sigmaY: 10),
+          child: Padding(
             padding: const EdgeInsets.all(16),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
+                // Image Section
+                Expanded(
+                  flex: 3,
+                  child: Center(
+                    child: Hero(
+                      tag: 'prod_${p.id}', 
+                      child: p.imageUrl.isNotEmpty 
+                        ? CachedNetworkImage(
+                            imageUrl: ImageUtils.getOptimizedUrl(p.imageUrl, width: 300),
+                            fit: BoxFit.contain,
+                            placeholder: (context, url) => Center(child: CircularProgressIndicator(strokeWidth: 2, color: AppColors.red.withOpacity(0.3))),
+                            errorWidget: (context, url, error) => Icon(Icons.restaurant, color: isDark ? Colors.white10 : Colors.black12, size: 40),
+                          ) 
+                        : Icon(Icons.restaurant, color: isDark ? Colors.white10 : Colors.black12, size: 40)
+                    ),
+                  ),
+                ),
+                const SizedBox(height: 12),
+                // Info Section
                 Text(p.name.toUpperCase(), 
-                  style: TextStyle(color: textColor, fontWeight: FontWeight.bold, fontSize: 11), 
+                  style: TextStyle(color: textColor, fontWeight: FontWeight.w900, fontSize: 13, letterSpacing: 0.5), 
                   maxLines: 1, 
                   overflow: TextOverflow.ellipsis
                 ),
                 if (p.description.isNotEmpty)
-                  Padding(
-                    padding: const EdgeInsets.only(top: 2, bottom: 4),
-                    child: Text(p.description,
-                      style: TextStyle(color: textColor.withOpacity(0.5), fontSize: 9, fontStyle: FontStyle.italic),
-                      maxLines: 2,
-                      overflow: TextOverflow.ellipsis,
-                    ),
+                  Text(p.description,
+                    style: TextStyle(color: textColor.withOpacity(0.4), fontSize: 10, fontWeight: FontWeight.w500),
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
                   ),
-                const SizedBox(height: 4),
+                const Spacer(),
+                // Pricing & Variations
                 if (p.variations.isEmpty)
                   Text('S/ ${p.price.toStringAsFixed(2)}', 
-                    style: const TextStyle(color: AppColors.red, fontWeight: FontWeight.w900, fontSize: 16)
+                    style: const TextStyle(color: AppColors.red, fontWeight: FontWeight.w900, fontSize: 18)
                   )
                 else
-                  SingleChildScrollView(
-                    scrollDirection: Axis.horizontal,
-                    child: Row(
-                      children: p.variations.map((v) {
-                        final vName = v['name']?.toString().toUpperCase() ?? '';
-                        final vPrice = (v['price'] as num?)?.toDouble() ?? 0.0;
-                        return Padding(
-                          padding: const EdgeInsets.only(right: 12),
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              Text(vName, style: TextStyle(color: textColor.withOpacity(0.5), fontSize: 8, fontWeight: FontWeight.bold)),
-                              Text('S/ ${vPrice.toStringAsFixed(1)}', 
-                                style: const TextStyle(color: AppColors.red, fontWeight: FontWeight.w900, fontSize: 12)
-                              ),
-                            ],
-                          ),
-                        );
-                      }).toList(),
-                    ),
+                  Wrap(
+                    spacing: 8,
+                    runSpacing: 4,
+                    children: p.variations.take(2).map((v) {
+                      final vName = v['name']?.toString().toUpperCase() ?? '';
+                      final vPrice = (v['price'] as num?)?.toDouble() ?? 0.0;
+                      return Container(
+                        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                        decoration: BoxDecoration(
+                          color: AppColors.red.withOpacity(0.1),
+                          borderRadius: BorderRadius.circular(8),
+                        ),
+                        child: Text(
+                          '$vName: S/ ${vPrice.toStringAsFixed(1)}',
+                          style: const TextStyle(color: AppColors.red, fontSize: 8, fontWeight: FontWeight.w900),
+                        ),
+                      );
+                    }).toList(),
                   ),
-                const SizedBox(height: 12),
+                const SizedBox(height: 16),
+                // Premium Button
                 SizedBox(
                   width: double.infinity,
+                  height: 48,
                   child: ElevatedButton(
                     onPressed: () => _addItem(p),
                     style: ElevatedButton.styleFrom(
-                      backgroundColor: isDark ? Colors.white10 : AppColors.red.withOpacity(0.1), 
-                      elevation: 0, 
-                      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12))
+                      backgroundColor: AppColors.red, 
+                      foregroundColor: Colors.white,
+                      elevation: 10,
+                      shadowColor: AppColors.red.withOpacity(0.4),
+                      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
                     ),
                     child: p.variations.isNotEmpty 
-                      ? Text('ELEGIR', style: TextStyle(color: isDark ? Colors.white : AppColors.red, fontSize: 10, fontWeight: FontWeight.bold)) 
-                      : Icon(Icons.add, size: 18, color: isDark ? Colors.white : AppColors.red),
+                      ? const Text('PERSONALIZAR', style: TextStyle(fontSize: 10, fontWeight: FontWeight.w900, letterSpacing: 1.5)) 
+                      : const Icon(Icons.add_rounded, size: 24),
                   ),
                 ),
               ],
             ),
           ),
-        ],
+        ),
       ),
     );
   }

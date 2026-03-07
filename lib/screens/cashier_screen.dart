@@ -69,11 +69,12 @@ class _CashierScreenState extends State<CashierScreen> with TickerProviderStateM
     final size = MediaQuery.sizeOf(context);
     final bool isMobile = size.width < 900;
 
+    final isDark = context.watch<ThemeProvider>().isDarkMode('cashier');
     return Scaffold(
-      backgroundColor: Theme.of(context).scaffoldBackgroundColor,
+      backgroundColor: isDark ? const Color(0xFF020202) : AppColors.background,
       body: Stack(
         children: [
-          _buildLightBackground(),
+          _buildThemedBackground(isDark),
           SafeArea(
             child: Column(
               children: [
@@ -90,41 +91,54 @@ class _CashierScreenState extends State<CashierScreen> with TickerProviderStateM
     );
   }
 
-  Widget _buildLightBackground() {
+  Widget _buildThemedBackground(bool isDark) {
+    if (!isDark) return Container(color: AppColors.background);
+    
     return AnimatedBuilder(
       animation: _bgController,
       builder: (context, child) => Stack(
         children: [
           Positioned(
-            top: -100 + (50 * _bgController.value),
-            right: -50 + (100 * (1 - _bgController.value)),
-            child: _buildBlurCircle(400, AppColors.green.withOpacity(0.08)),
+            top: -150 + (100 * _bgController.value),
+            left: -100 + (200 * (1 - _bgController.value)),
+            child: _buildBlurCircle(600, AppColors.red.withOpacity(0.08)),
           ),
           Positioned(
-            bottom: -100 + (50 * (1 - _bgController.value)),
-            left: -50 + (100 * _bgController.value),
-            child: _buildBlurCircle(300, AppColors.red.withOpacity(0.05)),
+            bottom: -200 + (150 * (1 - _bgController.value)),
+            right: -150 + (250 * _bgController.value),
+            child: _buildBlurCircle(700, AppColors.green.withOpacity(0.06)),
           ),
+          Container(color: Colors.black.withOpacity(0.8)),
         ],
       ),
     );
   }
 
+
   Widget _buildBlurCircle(double size, Color color) {
     return Container(
       width: size, height: size,
-      decoration: BoxDecoration(shape: BoxShape.circle, boxShadow: [BoxShadow(color: color, blurRadius: 100, spreadRadius: 50)]),
+      decoration: BoxDecoration(
+        shape: BoxShape.circle, 
+        boxShadow: [
+          BoxShadow(
+            color: color, 
+            blurRadius: 150, 
+            spreadRadius: 80
+          )
+        ]
+      ),
     );
   }
 
   Widget _buildTopHeader(bool isMobile) {
     final isDark = context.watch<ThemeProvider>().isDarkMode('cashier');
     return Container(
-      height: isMobile ? 80 : 90,
+      height: isMobile ? 80 : 100,
       padding: EdgeInsets.symmetric(horizontal: isMobile ? 20 : 40),
       decoration: BoxDecoration(
-        color: isDark ? const Color(0xFF1E1E1E) : Colors.white,
-        border: Border(bottom: BorderSide(color: isDark ? Colors.white.withOpacity(0.05) : Colors.black.withOpacity(0.05))),
+        color: isDark ? Colors.black.withOpacity(0.2) : Colors.white,
+        border: Border(bottom: BorderSide(color: isDark ? Colors.white.withOpacity(0.05) : AppColors.lightGrey)),
       ),
       child: Row(
         children: [
@@ -150,43 +164,41 @@ class _CashierScreenState extends State<CashierScreen> with TickerProviderStateM
             children: [
               Text('KIMSA',
                   style: TextStyle(
-                      color: textColor,
+                      color: isDark ? Colors.white : AppColors.red,
                       fontSize: isMobile ? 18 : 24,
                       fontWeight: FontWeight.w900,
-                      letterSpacing: isMobile ? 2 : 8)),
-              if (!isMobile) const SizedBox(width: 16),
+                      letterSpacing: isMobile ? 2 : 6)),
+              if (!isMobile) const SizedBox(width: 12),
               if (!isMobile)
-                const Text('CAJA',
+                const Text('FINTECH COMMAND',
                     style: TextStyle(
                         color: AppColors.green,
                         fontWeight: FontWeight.w900,
-                        fontSize: 13,
-                        letterSpacing: 1)),
-              const SizedBox(width: 8),
-              Flexible(
-                child: StreamBuilder<DateTime>(
-                  stream: _timeStream,
-                  builder: (context, snapshot) {
-                    final now = snapshot.data ?? DateTime.now();
-                    return Text(
-                      DateFormat('HH:mm:ss').format(now),
-                      style: TextStyle(
-                          color: textColor.withOpacity(0.4),
-                          fontWeight: FontWeight.bold,
-                          fontSize: isMobile ? 11 : 13),
-                    );
-                  },
-                ),
+                        fontSize: 10,
+                        letterSpacing: 2)),
+              const Spacer(),
+              StreamBuilder<DateTime>(
+                stream: _timeStream,
+                builder: (context, snapshot) {
+                  final now = snapshot.data ?? DateTime.now();
+                  return Text(
+                    DateFormat('HH:mm').format(now),
+                    style: TextStyle(
+                        color: textColor,
+                        fontWeight: FontWeight.w900,
+                        fontSize: isMobile ? 14 : 20),
+                  );
+                },
               ),
             ],
           ),
           Text(DateFormat('EEEE, d MMMM').format(DateTime.now()).toUpperCase(),
               overflow: TextOverflow.ellipsis,
               style: TextStyle(
-                  color: textColor.withOpacity(0.3),
+                  color: isDark ? Colors.white38 : AppColors.grey,
                   fontSize: 9,
-                  fontWeight: FontWeight.bold,
-                  letterSpacing: isMobile ? 1 : 2)),
+                  fontWeight: FontWeight.w900,
+                  letterSpacing: 1)),
         ],
       ),
     );
@@ -222,17 +234,37 @@ class _CashierScreenState extends State<CashierScreen> with TickerProviderStateM
     return GestureDetector(
       onTap: () => setState(() => _selectedTabIndex = index),
       child: AnimatedContainer(
-        duration: const Duration(milliseconds: 300),
-        padding: EdgeInsets.symmetric(horizontal: isMobile ? 12 : 20, vertical: 12),
+        duration: const Duration(milliseconds: 400),
+        curve: Curves.easeOutCubic,
+        padding: EdgeInsets.symmetric(horizontal: isMobile ? 12 : 24, vertical: 14),
         decoration: BoxDecoration(
-          color: isSelected ? AppColors.green.withOpacity(0.12) : Colors.transparent,
-          borderRadius: BorderRadius.circular(12),
+          color: isSelected ? AppColors.green.withOpacity(0.15) : Colors.transparent,
+          borderRadius: BorderRadius.circular(16),
+          boxShadow: isSelected ? [
+            BoxShadow(
+              color: AppColors.green.withOpacity(0.1),
+              blurRadius: 10,
+              offset: const Offset(0, 4),
+            )
+          ] : [],
         ),
         child: Row(
           children: [
-            Icon(icon, color: isSelected ? AppColors.green : textColor.withOpacity(0.4), size: 18),
+            Icon(
+              icon, 
+              color: isSelected ? AppColors.red : textColor.withOpacity(0.3), 
+              size: 20
+            ),
             const SizedBox(width: 12),
-            Text(label, style: TextStyle(color: isSelected ? textColor : textColor.withOpacity(0.4), fontWeight: FontWeight.w900, fontSize: 11, letterSpacing: 1)),
+            Text(
+              label, 
+              style: TextStyle(
+                color: isSelected ? (isDark ? Colors.white : AppColors.headerDark) : textColor.withOpacity(0.3), 
+                fontWeight: isSelected ? FontWeight.w900 : FontWeight.w700, 
+                fontSize: 12, 
+                letterSpacing: 1.5,
+              )
+            ),
           ],
         ),
       ),
@@ -383,6 +415,7 @@ class _CashierScreenState extends State<CashierScreen> with TickerProviderStateM
                   padding: EdgeInsets.all(isMobile ? 12 : 20),
                   itemCount: filtered.length,
                   itemBuilder: (context, i) => _buildOrderRow(filtered[i]),
+                  physics: const BouncingScrollPhysics(),
                 ),
           ),
         ],
@@ -391,9 +424,11 @@ class _CashierScreenState extends State<CashierScreen> with TickerProviderStateM
   }
 
   Widget _buildOrderRow(OrderModel order) {
-    final isDark = context.watch<ThemeProvider>().isDarkMode('cashier');
+    final themeProv = context.watch<ThemeProvider>();
+    final isDark = themeProv.isDarkMode('cashier');
     final textColor = isDark ? Colors.white : AppColors.headerDark;
     final isSelected = order.id == _selectedOrderId;
+    
     final displayName = order.isDelivery
         ? (order.customerName ?? 'Para Llevar')
         : 'Mesa ${order.tableNumber}';
@@ -401,45 +436,97 @@ class _CashierScreenState extends State<CashierScreen> with TickerProviderStateM
     return GestureDetector(
       onTap: () => setState(() => _selectedOrderId = order.id),
       child: AnimatedContainer(
-        duration: const Duration(milliseconds: 200),
+        duration: const Duration(milliseconds: 300),
+        curve: Curves.easeOutCubic,
         margin: const EdgeInsets.only(bottom: 12),
         padding: const EdgeInsets.all(20),
         decoration: BoxDecoration(
-          color: isSelected ? AppColors.green.withOpacity(0.08) : Colors.transparent,
-          borderRadius: BorderRadius.circular(16),
-          border: Border.all(color: isSelected ? AppColors.green.withOpacity(0.4) : (isDark ? Colors.white.withOpacity(0.05) : Colors.black.withOpacity(0.05))),
+          color: isSelected 
+              ? (isDark ? AppColors.red.withOpacity(0.1) : Colors.white) 
+              : (isDark ? Colors.white.withOpacity(0.02) : Colors.white),
+          borderRadius: BorderRadius.circular(24),
+          border: Border.all(
+            color: isSelected 
+                ? AppColors.red 
+                : (isDark ? Colors.white.withOpacity(0.05) : AppColors.lightGrey),
+            width: isSelected ? 2 : 1,
+          ),
+          boxShadow: isSelected ? [
+            BoxShadow(
+              color: AppColors.red.withOpacity(0.15),
+              blurRadius: 20,
+              offset: const Offset(0, 8),
+            )
+          ] : [
+            BoxShadow(
+              color: Colors.black.withOpacity(isDark ? 0.3 : 0.03),
+              blurRadius: 10,
+              offset: const Offset(0, 4),
+            )
+          ],
         ),
         child: Row(
           children: [
             Container(
-              padding: const EdgeInsets.all(10),
+              width: 52, height: 52,
               decoration: BoxDecoration(
-                color: order.isDelivery
-                    ? Colors.orange.withOpacity(0.15)
-                    : (order.status == 'waiting_payment' ? AppColors.green.withOpacity(0.15) : Colors.black.withOpacity(0.05)), 
-                borderRadius: BorderRadius.circular(10)
+                color: order.status == 'waiting_payment' 
+                    ? AppColors.green.withOpacity(0.1)
+                    : (isDark ? Colors.white.withOpacity(0.05) : AppColors.background),
+                borderRadius: BorderRadius.circular(16)
               ),
               child: Icon(
                 order.isDelivery ? Icons.shopping_bag_outlined : Icons.table_restaurant_rounded, 
-                color: order.isDelivery
-                    ? Colors.orange
-                    : (order.status == 'waiting_payment' ? AppColors.green : Colors.black38), 
-                size: 20
+                color: order.status == 'waiting_payment' ? AppColors.green : (isDark ? Colors.white24 : Colors.black26), 
+                size: 24
               ),
             ),
             const SizedBox(width: 20),
-            Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(displayName.toUpperCase(), style: TextStyle(color: textColor, fontWeight: FontWeight.w900, fontSize: 14)),
-                Text('MOZO: ${order.waiterName.toUpperCase()}', style: TextStyle(color: textColor.withOpacity(0.4), fontSize: 10, fontWeight: FontWeight.w900)),
-              ],
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    displayName.toUpperCase(), 
+                    style: TextStyle(
+                      color: textColor, 
+                      fontWeight: FontWeight.w900, 
+                      fontSize: 15,
+                      letterSpacing: 0.5,
+                    )
+                  ),
+                  const SizedBox(height: 4),
+                  Row(
+                    children: [
+                      Icon(Icons.person_outline, size: 10, color: textColor.withOpacity(0.3)),
+                      const SizedBox(width: 4),
+                      Text(
+                        order.waiterName.toUpperCase(), 
+                        style: TextStyle(
+                          color: textColor.withOpacity(0.35), 
+                          fontSize: 9, 
+                          fontWeight: FontWeight.w800,
+                          letterSpacing: 1,
+                        )
+                      ),
+                    ],
+                  ),
+                ],
+              ),
             ),
-            const Spacer(),
             Column(
               crossAxisAlignment: CrossAxisAlignment.end,
+              mainAxisAlignment: MainAxisAlignment.center,
               children: [
-                Text('S/ ${order.total.toStringAsFixed(2)}', style: TextStyle(color: textColor, fontWeight: FontWeight.w900, fontSize: 16)),
+                Text(
+                  'S/ ${order.total.toStringAsFixed(2)}', 
+                  style: TextStyle(
+                    color: isSelected ? AppColors.red : textColor, 
+                    fontWeight: FontWeight.w900, 
+                    fontSize: 18,
+                    letterSpacing: -0.5,
+                  )
+                ),
                 _buildStatusChip(order.status),
               ],
             ),
@@ -459,10 +546,14 @@ class _CashierScreenState extends State<CashierScreen> with TickerProviderStateM
     else if (status == 'pending') { color = Colors.blue; text = 'NUEVO'; }
 
     return Container(
-      margin: const EdgeInsets.only(top: 4),
+      margin: const EdgeInsets.only(top: 6),
       padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
-      decoration: BoxDecoration(color: color.withOpacity(0.12), borderRadius: BorderRadius.circular(6)),
-      child: Text(text, style: TextStyle(color: color, fontSize: 9, fontWeight: FontWeight.w900)),
+      decoration: BoxDecoration(
+        color: color.withOpacity(0.1), 
+        borderRadius: BorderRadius.circular(20),
+        border: Border.all(color: color.withOpacity(0.2), width: 1),
+      ),
+      child: Text(text, style: TextStyle(color: color, fontSize: 8, fontWeight: FontWeight.w900, letterSpacing: 0.5)),
     );
   }
 
@@ -487,7 +578,7 @@ class _CashierScreenState extends State<CashierScreen> with TickerProviderStateM
       ),
       child: Column(
         children: [
-          _buildPanelHeader(isMobile ? 'CUENTA' : 'DETALLE DE CUENTA', IconButton(onPressed: _showCancelDialog, icon: const Icon(Icons.delete_sweep_rounded, color: AppColors.red, size: 24)), isMobile),
+          _buildPanelHeader(isMobile ? 'CUENTA' : 'RESUMEN DE PAGO', IconButton(onPressed: _showCancelDialog, icon: const Icon(Icons.delete_sweep_rounded, color: AppColors.red, size: 24)), isMobile),
           if (isStandalone)
             Padding(
               padding: const EdgeInsets.all(20),
@@ -501,6 +592,7 @@ class _CashierScreenState extends State<CashierScreen> with TickerProviderStateM
           else
             Expanded(
               child: SingleChildScrollView(
+                physics: const BouncingScrollPhysics(),
                 padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 12),
                 child: Column(
                   children: [
@@ -539,52 +631,73 @@ class _CashierScreenState extends State<CashierScreen> with TickerProviderStateM
     final bool canPay = order.status == 'waiting_payment';
 
     return Container(
-      padding: EdgeInsets.all(isMobile ? 16 : 20),
-      decoration: BoxDecoration(color: isDark ? Colors.white.withOpacity(0.01) : Colors.black.withOpacity(0.02), borderRadius: const BorderRadius.vertical(bottom: Radius.circular(24))),
+      padding: EdgeInsets.all(isMobile ? 20 : 32),
+      decoration: BoxDecoration(
+        color: isDark ? Colors.white.withOpacity(0.01) : Colors.white, 
+        borderRadius: const BorderRadius.vertical(bottom: Radius.circular(32)),
+        border: Border(
+           top: BorderSide(color: isDark ? Colors.white.withOpacity(0.05) : AppColors.lightGrey)
+        )
+      ),
       child: Column(
         children: [
           Row(
             mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: [
-              Text('TOTAL A PAGAR', style: TextStyle(color: textColor.withOpacity(0.4), fontWeight: FontWeight.w900, fontSize: isMobile ? 12 : 18, letterSpacing: 1)),
-              const SizedBox(width: 8),
-              Expanded(
-                child: FittedBox(
-                  fit: BoxFit.scaleDown,
-                  alignment: Alignment.centerRight,
-                  child: Text('S/ ${order.total.toStringAsFixed(2)}', style: TextStyle(color: textColor, fontWeight: FontWeight.w900, fontSize: isMobile ? 32 : 44)),
-                ),
+              Text(
+                'MESA ${order.tableNumber}', 
+                style: TextStyle(
+                  color: isDark ? Colors.white24 : AppColors.grey, 
+                  fontWeight: FontWeight.w900, 
+                  fontSize: 12, 
+                  letterSpacing: 2
+                )
+              ),
+              const Spacer(),
+              Text(
+                'S/ ${order.total.toStringAsFixed(2)}', 
+                style: TextStyle(
+                  color: canPay ? AppColors.green : textColor, 
+                  fontWeight: FontWeight.w900, 
+                  fontSize: isMobile ? 32 : 48,
+                  letterSpacing: -2,
+                )
               ),
             ],
           ),
-          SizedBox(height: isMobile ? 20 : 32),
+          SizedBox(height: isMobile ? 20 : 30),
           Row(
             children: [
-              _buildMethodBtn(0, Icons.payments_rounded, 'EFECTIVO', isMobile),
-              const SizedBox(width: 8),
-              _buildMethodBtn(1, Icons.credit_card_rounded, 'TARJETA', isMobile),
-              const SizedBox(width: 8),
-              _buildMethodBtn(2, Icons.qr_code_rounded, 'YAPE', isMobile),
+              _buildMethodBtn(0, Icons.payments_rounded, 'EFECTIVO', isMobile, AppColors.green),
+              const SizedBox(width: 12),
+              _buildMethodBtn(1, Icons.credit_card_rounded, 'TARJETA', isMobile, Colors.blue),
+              const SizedBox(width: 12),
+              _buildMethodBtn(2, Icons.qr_code_rounded, 'YAPE', isMobile, Colors.purple),
             ],
           ),
-          SizedBox(height: isMobile ? 16 : 24),
+          SizedBox(height: isMobile ? 20 : 30),
           SizedBox(
             width: double.infinity, height: isMobile ? 64 : 80,
             child: ElevatedButton(
               onPressed: canPay ? () => _showPaymentOptions(order) : null,
               style: ElevatedButton.styleFrom(
-                backgroundColor: canPay ? AppColors.green : (isDark ? Colors.white.withOpacity(0.05) : Colors.black12), 
+                backgroundColor: canPay ? AppColors.green : (isDark ? Colors.white.withOpacity(0.05) : AppColors.lightGrey), 
+                foregroundColor: Colors.white,
                 shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
-                elevation: canPay ? 4 : 0,
+                elevation: canPay ? 8 : 0,
                 shadowColor: AppColors.green.withOpacity(0.4),
               ),
               child: Text(
                 canPay 
-                  ? 'CONFIRMAR PAGO' 
-                  : (order.status == 'pending' ? 'PEDIDO NUEVO' : 
-                     order.status == 'ready' ? 'LISTO' :
-                     order.status == 'delivered' ? 'CONSUMIENDO' : 'EN PREPARACIÓN...'), 
-                style: TextStyle(fontWeight: FontWeight.w900, letterSpacing: 2, color: Colors.white, fontSize: isMobile ? 18 : 22)
+                  ? 'CONFIRMAR Y COBRAR' 
+                  : (order.status == 'pending' ? 'NUEVO PEDIDO' : 
+                     order.status == 'ready' ? 'PEDIDO LISTO' :
+                     order.status == 'delivered' ? 'CONSUMIENDO...' : 'EN COCINA'), 
+                style: TextStyle(
+                  fontWeight: FontWeight.w900, 
+                  letterSpacing: 2, 
+                  fontSize: isMobile ? 16 : 20
+                )
               ),
             ),
           ),
@@ -652,26 +765,41 @@ class _CashierScreenState extends State<CashierScreen> with TickerProviderStateM
     );
   }
 
-  Widget _buildMethodBtn(int index, IconData icon, String label, bool isMobile) {
+  Widget _buildMethodBtn(int index, IconData icon, String label, bool isMobile, Color accentColor) {
     final isDark = context.watch<ThemeProvider>().isDarkMode('cashier');
     final textColor = isDark ? Colors.white : AppColors.headerDark;
     bool isSel = _selectedPaymentIndex == index;
     return Expanded(
       child: GestureDetector(
         onTap: () => setState(() => _selectedPaymentIndex = index),
-        child: Container(
-          padding: EdgeInsets.symmetric(vertical: isMobile ? 8 : 14),
+        child: AnimatedContainer(
+          duration: const Duration(milliseconds: 300),
+          padding: EdgeInsets.symmetric(vertical: isMobile ? 12 : 20),
           decoration: BoxDecoration(
-            color: isSel ? AppColors.green.withOpacity(0.1) : (isDark ? Colors.white.withOpacity(0.02) : Colors.black.withOpacity(0.02)),
-            borderRadius: BorderRadius.circular(12),
-            border: Border.all(color: isSel ? AppColors.green : (isDark ? Colors.white.withOpacity(0.05) : Colors.black.withOpacity(0.08)), width: isSel ? 2 : 1),
+            color: isSel ? accentColor.withOpacity(0.12) : (isDark ? Colors.white.withOpacity(0.02) : Colors.black.withOpacity(0.02)),
+            borderRadius: BorderRadius.circular(20),
+            border: Border.all(
+              color: isSel ? accentColor : (isDark ? Colors.white.withOpacity(0.08) : Colors.black.withOpacity(0.08)), 
+              width: isSel ? 2 : 1.5
+            ),
+            boxShadow: isSel ? [
+              BoxShadow(color: accentColor.withOpacity(0.2), blurRadius: 15, offset: const Offset(0, 5))
+            ] : [],
           ),
           child: Column(
             mainAxisSize: MainAxisSize.min,
             children: [
-              Icon(icon, color: isSel ? AppColors.green : textColor.withOpacity(0.3), size: isMobile ? 18 : 24),
-              if (!isMobile) const SizedBox(height: 4),
-              Text(label, style: TextStyle(color: isSel ? textColor : textColor.withOpacity(0.3), fontSize: isMobile ? 7 : 9, fontWeight: FontWeight.w900)),
+              Icon(icon, color: isSel ? accentColor : textColor.withOpacity(0.3), size: isMobile ? 22 : 32),
+              const SizedBox(height: 8),
+              Text(
+                label, 
+                style: TextStyle(
+                  color: isSel ? (isDark ? Colors.white : AppColors.headerDark) : textColor.withOpacity(0.3), 
+                  fontSize: isMobile ? 9 : 11, 
+                  fontWeight: FontWeight.w900,
+                  letterSpacing: 1,
+                )
+              ),
             ],
           ),
         ),

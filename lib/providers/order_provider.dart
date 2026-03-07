@@ -6,6 +6,7 @@ import '../data/models/order_model.dart';
 import '../data/models/product_model.dart';
 import '../services/fcm_service.dart';
 import '../services/tts_service.dart';
+import '../services/printing_service.dart';
 
 class OrderProvider with ChangeNotifier {
   final FirebaseFirestore _firestore = FirebaseFirestore.instance;
@@ -154,7 +155,7 @@ class OrderProvider with ChangeNotifier {
   double get total => subtotal;
 
   /// Añade un producto al carrito temporal del Mozo
-  void addItem(ProductModel product, int quantity, {String? notes, String? variationName, double? variationPrice}) {
+  void addItem(ProductModel product, int quantity, {String? notes, String? variationName, double? variationPrice, String station = '1'}) {
     final String finalName = variationName != null ? '${product.name} ($variationName)' : product.name;
     final double finalPrice = variationPrice ?? product.price;
 
@@ -173,6 +174,7 @@ class OrderProvider with ChangeNotifier {
         unitPrice: existingItem.unitPrice,
         totalItemPrice: existingItem.unitPrice * newQuantity,
         notes: existingItem.notes,
+        station: existingItem.station,
       );
     } else {
       _currentItems.add(
@@ -183,6 +185,7 @@ class OrderProvider with ChangeNotifier {
           unitPrice: finalPrice,
           totalItemPrice: finalPrice * quantity,
           notes: notes,
+          station: station,
         ),
       );
     }
@@ -281,6 +284,9 @@ class OrderProvider with ChangeNotifier {
     try {
       final docRef = await _firestore.collection('orders').add(newOrder.toJson());
       clearCart();
+      
+      // 🖨️ Imprimir comanda de cocina (agrupada por estación)
+      await PrintingService.printKitchenTicket(newOrder);
 
       // 🔔 Notificar a Cocina que hay un nuevo pedido
       await FcmService.notifyNewOrder(
