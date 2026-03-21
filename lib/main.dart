@@ -4,9 +4,6 @@ import 'core/app_colors.dart';
 import 'screens/login_screen.dart';
 import 'screens/waiter_screen.dart';
 import 'screens/cashier_screen.dart';
-import 'screens/kitchen_screen.dart';
-import 'screens/home_screen.dart';
-import 'screens/config_screen.dart';
 import 'screens/admin_screen.dart';
 import 'package:provider/provider.dart';
 import 'package:firebase_core/firebase_core.dart';
@@ -145,19 +142,10 @@ class KismaApp extends StatelessWidget {
         dividerTheme: DividerThemeData(color: Colors.white.withOpacity(0.05)),
       ),
       home: const AuthWrapper(),
-      onGenerateRoute: (settings) {
-        if (settings.name == '/home') {
-          final email = settings.arguments as String? ?? 'Invitado';
-          return MaterialPageRoute(builder: (_) => HomeScreen(userEmail: email));
-        }
-        return null;
-      },
       routes: {
         '/login': (_) => const LoginScreen(),
         '/waiter': (_) => const WaiterScreen(),
         '/cashier': (_) => const CashierScreen(),
-        '/kitchen': (_) => const KitchenScreen(),
-        '/config': (_) => const ConfigScreen(),
         '/admin': (_) => const AdminScreen(),
       },
     );
@@ -198,13 +186,17 @@ class AuthWrapper extends StatelessWidget {
               }
 
               final role = auth.currentRole;
+              if (role == 'kitchen') {
+                // Cerrar sesión silenciosamente si era un usuario de cocina viejo
+                auth.logout();
+                return const LoginScreen();
+              }
+
               switch (role) {
                 case 'admin':
                   return const AdminScreen();
                 case 'waiter':
                   return const WaiterScreen();
-                case 'kitchen':
-                  return const KitchenScreen();
                 case 'cashier':
                   return const CashierScreen();
                 default:

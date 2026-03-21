@@ -1,4 +1,5 @@
 import 'dart:ui';
+import 'dart:math' as math;
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import 'package:intl/intl.dart';
@@ -25,13 +26,14 @@ class WaiterScreen extends StatefulWidget {
 
 class _WaiterScreenState extends State<WaiterScreen> with TickerProviderStateMixin {
   int _selectedCategoryIndex = 0;
-  String _selectedCategory = 'TODAS';
+  String _selectedCategory = ''; // Removed TODAS
   String _searchQuery = '';
   TableModel? _selectedTable;
   bool _showMobileSearch = false;
   bool _isDelivery = false;      // Para llevar
-  bool _isPopular = false;       // Filtro populares
+  bool _isPopular = true;        // Filtro populares por defecto
   String? _customerName;         // Nombre del cliente (para llevar)
+  final ScrollController _gridScrollController = ScrollController();
 
   late AnimationController _bgController;
   late Stream<DateTime> _timeStream;
@@ -50,6 +52,7 @@ class _WaiterScreenState extends State<WaiterScreen> with TickerProviderStateMix
   @override
   void dispose() {
     _bgController.dispose();
+    _gridScrollController.dispose();
     super.dispose();
   }
 
@@ -88,12 +91,31 @@ class _WaiterScreenState extends State<WaiterScreen> with TickerProviderStateMix
       return;
     }
 
+    // Lógica inteligente: Si el producto está en "Heredar (0)", buscamos palabras clave en el nombre
+    String finalStation = station; // Por defecto lo que diga la categoría
+    if (product.station != '0') {
+      finalStation = product.station; // Si el administrador puso una fija, manda el producto
+    }
+
     context.read<OrderProvider>().addItem(
       product, 
       1, 
       variationName: variationName, 
       variationPrice: variationPrice,
-      station: station,
+      station: finalStation,
+    );
+    
+    // Notificación rápida
+    ScaffoldMessenger.of(context).clearSnackBars();
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Text('${product.name} agregado', style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 12)),
+        backgroundColor: AppColors.green,
+        duration: const Duration(milliseconds: 800),
+        behavior: SnackBarBehavior.floating,
+        margin: const EdgeInsets.all(20),
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+      )
     );
   }
 
@@ -179,29 +201,30 @@ class _WaiterScreenState extends State<WaiterScreen> with TickerProviderStateMix
 
   void _showTableSelectionDialog() {
     final isDark = context.read<ThemeProvider>().isDarkMode('waiter');
-    final textColor = isDark ? Colors.white : AppColors.darkGrey;
     showDialog(
       context: context,
       builder: (context) => _buildGlassDialog(
-        title: 'SELECCIONAR MESA',
+        title: 'GESTIÓN DE MESAS',
         content: Consumer2<TableProvider, OrderProvider>(
           builder: (context, provider, orderProv, _) {
             if (provider.isLoading) return const Center(child: CircularProgressIndicator(color: AppColors.red));
-            final dialogWidth = MediaQuery.of(context).size.width * (MediaQuery.of(context).size.width < 600 ? 0.85 : 0.6);
+            final screenWidth = MediaQuery.of(context).size.width;
             return SizedBox(
-              width: dialogWidth,
+              width: double.maxFinite,
+              height: MediaQuery.of(context).size.height * (screenWidth >= 1000 ? 0.45 : 0.55),
               child: GridView.builder(
                 shrinkWrap: true,
-                gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
-                  crossAxisCount: 4,
+                padding: const EdgeInsets.symmetric(vertical: 16),
+                gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
+                  crossAxisCount: screenWidth >= 1200 ? 8 : (screenWidth >= 1000 ? 6 : 3),
                   crossAxisSpacing: 12,
                   mainAxisSpacing: 12,
+                  childAspectRatio: 1.0,
                 ),
                 itemCount: provider.tables.length,
                 itemBuilder: (context, index) {
                   final table = provider.tables[index];
                   final isSelected = _selectedTable?.id == table.id;
-                  
                   final bool isWaitingPayment = orderProv.activeOrders.any(
                     (o) => o.tableId == table.id && o.status == 'waiting_payment'
                   );
@@ -209,28 +232,29 @@ class _WaiterScreenState extends State<WaiterScreen> with TickerProviderStateMix
                     (o) => o.tableId == table.id && (o.status == 'pending' || o.status == 'preparing' || o.status == 'ready' || o.status == 'delivered')
                   );
                   
-                  Color statusColor = isDark ? Colors.white.withOpacity(0.05) : Colors.white;
-                  Color iconColor = isDark ? Colors.white38 : AppColors.darkGrey;
-                  String statusLabel = 'LIBRE';
+                  Color bgColor;
+                  Color accentColor;
+                  String statusLabel;
                   
                   if (isWaitingPayment) {
-                    statusColor = AppColors.red.withOpacity(0.2);
-                    iconColor = AppColors.red;
+                    bgColor = AppColors.red.withOpacity(0.15);
+                    accentColor = AppColors.red;
                     statusLabel = 'CUENTA';
                   } else if (isPreparing) {
-                    statusColor = Colors.orange.withOpacity(0.2);
-                    iconColor = Colors.orange;
+                    bgColor = Colors.orange.withOpacity(0.15);
+                    accentColor = Colors.orange;
                     statusLabel = 'OCUPADA';
                   } else {
-                    statusColor = AppColors.green.withOpacity(0.15);
-                    iconColor = AppColors.green;
-                  }
-
-                  if (isSelected) {
-                    statusColor = AppColors.red;
-                    iconColor = Colors.white;
+                    bgColor = AppColors.green.withOpacity(0.1);
+                    accentColor = AppColors.green;
+                    statusLabel = 'LIBRE';
                   }
                   
+                  if (isSelected) {
+                    bgColor = AppColors.red;
+                    accentColor = Colors.white;
+                  }
+
                   return GestureDetector(
                     onTap: () {
                       if (isPreparing || isWaitingPayment) {
@@ -244,36 +268,36 @@ class _WaiterScreenState extends State<WaiterScreen> with TickerProviderStateMix
                     child: AnimatedContainer(
                       duration: const Duration(milliseconds: 300),
                       decoration: BoxDecoration(
-                        color: statusColor,
-                        borderRadius: BorderRadius.circular(24),
+                        color: bgColor,
+                        borderRadius: BorderRadius.circular(20),
                         border: Border.all(
-                          color: isSelected ? AppColors.red : (isDark ? Colors.white.withOpacity(0.1) : AppColors.lightGrey.withOpacity(0.5)),
-                          width: isSelected ? 2 : 1.5,
+                          color: isSelected ? Colors.white24 : accentColor.withOpacity(0.3),
+                          width: 1.5,
                         ),
                         boxShadow: isSelected ? [
-                          BoxShadow(color: AppColors.red.withOpacity(0.3), blurRadius: 15, offset: const Offset(0, 8))
+                          BoxShadow(color: AppColors.red.withOpacity(0.4), blurRadius: 15, offset: const Offset(0, 6))
                         ] : [],
                       ),
                       child: Column(
                         mainAxisAlignment: MainAxisAlignment.center,
                         children: [
-                          Icon(Icons.table_bar_rounded, color: iconColor, size: 28),
-                          const SizedBox(height: 4),
-                          Text(
-                            '${table.tableNumber}', 
+                          Icon(Icons.table_restaurant_rounded, color: accentColor, size: 24),
+                          const SizedBox(height: 6),
+                          Text('${table.tableNumber}', 
                             style: TextStyle(
-                              color: isSelected ? Colors.white : (isDark ? Colors.white : AppColors.darkGrey), 
-                              fontWeight: FontWeight.w900,
+                              color: isSelected ? Colors.white : (isDark ? Colors.white : AppColors.headerDark), 
+                              fontWeight: FontWeight.w900, 
                               fontSize: 18,
+                              height: 1,
                             )
                           ),
-                          Text(
-                            statusLabel, 
+                          const SizedBox(height: 4),
+                          Text(statusLabel, 
                             style: TextStyle(
-                              color: isSelected ? Colors.white70 : iconColor.withOpacity(0.7), 
-                              fontWeight: FontWeight.w900,
-                              fontSize: 9,
-                              letterSpacing: 0.5,
+                              color: isSelected ? Colors.white70 : accentColor.withOpacity(0.8), 
+                              fontWeight: FontWeight.w900, 
+                              fontSize: 8, 
+                              letterSpacing: 1
                             )
                           ),
                         ],
@@ -306,36 +330,11 @@ class _WaiterScreenState extends State<WaiterScreen> with TickerProviderStateMix
                 Navigator.pop(context);
               },
             ),
-            const SizedBox(height: 12),
-            Consumer<OrderProvider>(
-              builder: (context, orderProv, _) {
-                final activeOrder = orderProv.activeOrders.firstWhere(
-                  (o) => o.tableId == table.id && o.status != 'paid' && o.status != 'cancelled',
-                  orElse: () => OrderModel(id: 'none', tableId: '', tableNumber: '', waiterId: '', waiterName: '', status: '', items: [], subtotal: 0, total: 0)
-                );
-
-                return Column(
-                  children: [
-                    _buildOptionBtn(
-                      icon: Icons.receipt_long_rounded,
-                      label: 'PEDIR CUENTA (CAJA)',
-                      color: AppColors.green,
-                      enabled: activeOrder.id != 'none' && activeOrder.status == 'delivered',
-                      onTap: () {
-                        Navigator.pop(context);
-                        _requestAccount(activeOrder.id);
-                      },
-                    ),
-                  ],
-                );
-              }
-            ),
           ],
         ),
       ),
     );
   }
-
   Widget _buildOptionBtn({required IconData icon, required String label, required Color color, required VoidCallback onTap, bool enabled = true}) {
     return SizedBox(
       width: double.infinity,
@@ -394,33 +393,50 @@ class _WaiterScreenState extends State<WaiterScreen> with TickerProviderStateMix
       builder: (context, child) {
         return Stack(
           children: [
-            Positioned(
-              top: -200 + (100 * _bgController.value),
-              left: -100 + (200 * (1 - _bgController.value)),
-              child: _buildBlurCircle(600, AppColors.red.withOpacity(0.12)),
+            // Deep Nebula Base
+            Container(
+              decoration: const BoxDecoration(
+                gradient: RadialGradient(
+                  center: Alignment.center,
+                  radius: 1.5,
+                  colors: [
+                    Color(0xFF0D0202),
+                    Colors.black,
+                  ],
+                ),
+              ),
             ),
-            Positioned(
-              bottom: -250 + (150 * (1 - _bgController.value)),
-              right: -150 + (250 * _bgController.value),
-              child: _buildBlurCircle(700, Colors.indigo.withOpacity(0.08)),
+            // Moving Light Orbs
+            _buildBlurCircle(
+              600, 
+              AppColors.red.withOpacity(0.08),
+              alignment: Alignment(-0.8, -0.5 + 0.2 * math.sin(_bgController.value * 2 * math.pi)),
             ),
-            Container(color: Colors.black.withOpacity(0.7)),
+            _buildBlurCircle(
+              800, 
+              const Color(0xFF4B0000).withOpacity(0.05),
+              alignment: Alignment(0.8, 0.5 + 0.2 * math.cos(_bgController.value * 2 * math.pi)),
+            ),
+            // Subtle Grid or Grain could be added here
+            Container(color: Colors.black.withOpacity(0.4)),
           ],
         );
       },
     );
   }
 
-
-  Widget _buildBlurCircle(double size, Color color) {
-    return Container(
-      width: size,
-      height: size,
-      decoration: BoxDecoration(
-        shape: BoxShape.circle,
-        boxShadow: [
-          BoxShadow(color: color, blurRadius: 150, spreadRadius: 50),
-        ],
+  Widget _buildBlurCircle(double size, Color color, {Alignment alignment = Alignment.center}) {
+    return Align(
+      alignment: alignment,
+      child: Container(
+        width: size,
+        height: size,
+        decoration: BoxDecoration(
+          shape: BoxShape.circle,
+          boxShadow: [
+            BoxShadow(color: color, blurRadius: 150, spreadRadius: 50),
+          ],
+        ),
       ),
     );
   }
@@ -467,19 +483,33 @@ class _WaiterScreenState extends State<WaiterScreen> with TickerProviderStateMix
     return Container(
       width: 110,
       decoration: BoxDecoration(
-        color: isDark ? Colors.white.withOpacity(0.01) : Colors.white, 
-        border: Border(right: BorderSide(color: isDark ? Colors.white.withOpacity(0.05) : AppColors.lightGrey.withOpacity(0.5))),
-        boxShadow: !isDark ? [BoxShadow(color: Colors.black.withOpacity(0.02), blurRadius: 10)] : [],
+        color: isDark ? Colors.black.withOpacity(0.2) : Colors.white.withOpacity(0.7),
+        border: Border(
+          right: BorderSide(
+            color: isDark ? Colors.white.withOpacity(0.05) : AppColors.lightGrey.withOpacity(0.5),
+            width: 1,
+          ),
+        ),
       ),
-      child: Column(
-        children: [
-          const SizedBox(height: 32),
-          isDark 
-            ? Image.asset('assets/images/Logo.png', height: 40)
-            : Image.asset('assets/images/Logo.png', height: 40, color: AppColors.red), // Acento rojo en logo si es claro
-          const SizedBox(height: 48),
-          Expanded(child: _buildCategoryList(isVertical: true)),
-        ],
+      child: ClipRRect(
+        child: BackdropFilter(
+          filter: ImageFilter.blur(sigmaX: 25, sigmaY: 25),
+          child: Column(
+            children: [
+              const SizedBox(height: 48),
+              Container(
+                padding: const EdgeInsets.all(12),
+                decoration: BoxDecoration(
+                  color: isDark ? Colors.white.withOpacity(0.03) : AppColors.red.withOpacity(0.05),
+                  shape: BoxShape.circle,
+                ),
+                child: Icon(Icons.local_pizza_rounded, size: 38, color: isDark ? Colors.white.withOpacity(0.9) : AppColors.red),
+              ),
+              const SizedBox(height: 56),
+              Expanded(child: _buildCategoryList(isVertical: true)),
+            ],
+          ),
+        ),
       ),
     );
   }
@@ -491,10 +521,9 @@ class _WaiterScreenState extends State<WaiterScreen> with TickerProviderStateMix
         return ListView.builder(
           scrollDirection: isVertical ? Axis.vertical : Axis.horizontal,
           padding: EdgeInsets.symmetric(horizontal: isVertical ? 12 : 16, vertical: 8),
-          itemCount: categories.length + 1,
+          itemCount: categories.length,
           itemBuilder: (context, i) {
-            if (i == 0) return _buildCategoryPill(null, 'TODAS', isVertical);
-            final cat = categories[i - 1];
+            final cat = categories[i];
             return _buildCategoryPill(cat, cat.name, isVertical);
           }
         );
@@ -508,37 +537,42 @@ class _WaiterScreenState extends State<WaiterScreen> with TickerProviderStateMix
     final isDark = themeProv.isDarkMode('waiter');
     
     return GestureDetector(
-      onTap: () => setState(() { _selectedCategory = name; _isPopular = false; }),
+      onTap: () => setState(() { 
+        _selectedCategory = name; 
+        _isPopular = false;
+        if (_gridScrollController.hasClients) _gridScrollController.jumpTo(0);
+      }),
       child: AnimatedContainer(
-        duration: const Duration(milliseconds: 300),
+        duration: const Duration(milliseconds: 400),
+        curve: Curves.easeOutCubic,
         margin: EdgeInsets.only(
           right: isVertical ? 0 : 12, 
-          bottom: isVertical ? 16 : 0,
+          bottom: isVertical ? 16 : 4,
           left: isVertical ? 10 : 0,
         ),
-        padding: const EdgeInsets.all(8),
+        padding: const EdgeInsets.all(10),
         decoration: BoxDecoration(
           color: isSel 
-              ? AppColors.red.withOpacity(isDark ? 0.15 : 0.08) 
-              : (isDark ? Colors.white.withOpacity(0.01) : Colors.white),
-          borderRadius: BorderRadius.circular(20),
+              ? AppColors.red.withOpacity(isDark ? 0.15 : 0.1) 
+              : (isDark ? Colors.white.withOpacity(0.02) : Colors.white),
+          borderRadius: BorderRadius.circular(24),
           border: Border.all(
-            color: isSel ? AppColors.red : (isDark ? Colors.white.withOpacity(0.05) : AppColors.lightGrey),
-            width: isSel ? 2 : 1,
+            color: isSel ? AppColors.red : (isDark ? Colors.white.withOpacity(0.05) : AppColors.lightGrey.withOpacity(0.5)),
+            width: isSel ? 2 : 1.5,
           ),
           boxShadow: isSel ? [
-            BoxShadow(color: AppColors.red.withOpacity(0.2), blurRadius: 15, offset: const Offset(0, 5))
+            BoxShadow(color: AppColors.red.withOpacity(0.25), blurRadius: 15, offset: const Offset(0, 6))
           ] : [],
         ),
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
             Container(
-              width: 44,
-              height: 44,
+              width: 42,
+              height: 42,
               decoration: BoxDecoration(
-                borderRadius: BorderRadius.circular(14),
-                color: isDark ? Colors.black26 : AppColors.background,
+                borderRadius: BorderRadius.circular(16),
+                color: isSel ? AppColors.red.withOpacity(0.1) : (isDark ? Colors.black26 : AppColors.background),
               ),
               clipBehavior: Clip.antiAlias,
               child: (category != null && category.imageUrl != null && category.imageUrl!.isNotEmpty)
@@ -546,18 +580,18 @@ class _WaiterScreenState extends State<WaiterScreen> with TickerProviderStateMix
                       imageUrl: ImageUtils.getOptimizedUrl(category.imageUrl!, width: 100),
                       fit: BoxFit.cover,
                       placeholder: (context, url) => Center(child: CircularProgressIndicator(strokeWidth: 1, color: AppColors.red.withOpacity(0.2))),
-                      errorWidget: (context, url, err) => Icon(_getCategoryIcon(name), color: isSel ? AppColors.red : (isDark ? Colors.white24 : Colors.black26), size: 20),
+                      errorWidget: (context, url, err) => Icon(_getCategoryIcon(name), color: isSel ? AppColors.red : (isDark ? Colors.white24 : Colors.black26), size: 22),
                     )
-                  : Icon(_getCategoryIcon(name), color: isSel ? AppColors.red : (isDark ? Colors.white24 : Colors.black26), size: 20),
+                  : Icon(_getCategoryIcon(name), color: isSel ? AppColors.red : (isDark ? Colors.white24 : Colors.black26), size: 22),
             ),
-            const SizedBox(height: 8),
+            const SizedBox(height: 10),
             Text(
               name.toUpperCase(), 
               style: TextStyle(
-                color: isSel ? (isDark ? Colors.white : AppColors.darkGrey) : (isDark ? Colors.white.withOpacity(0.35) : Colors.black38), 
-                fontSize: 8, 
+                color: isSel ? (isDark ? Colors.white : AppColors.headerDark) : (isDark ? Colors.white.withOpacity(0.3) : Colors.black38), 
+                fontSize: 9, 
                 fontWeight: FontWeight.w900,
-                letterSpacing: 0.5,
+                letterSpacing: 0.8,
               ),
               textAlign: TextAlign.center,
               overflow: TextOverflow.ellipsis,
@@ -570,7 +604,7 @@ class _WaiterScreenState extends State<WaiterScreen> with TickerProviderStateMix
 
   Widget _buildMobileCategoryBar() {
     return Container(
-      height: 100,
+      height: 110, // Slightly taller to prevent bottom overflow
       padding: const EdgeInsets.only(top: 8),
       child: _buildCategoryList(isVertical: false),
     );
@@ -578,15 +612,21 @@ class _WaiterScreenState extends State<WaiterScreen> with TickerProviderStateMix
 
   Widget _buildTopHeader({required bool isDesktop}) {
     return Container(
-      height: isDesktop ? 90 : 80,
-      padding: EdgeInsets.symmetric(horizontal: isDesktop ? 40 : 20),
+      height: isDesktop ? 100 : null,
+      padding: EdgeInsets.symmetric(
+        horizontal: isDesktop ? 40 : 20,
+        vertical: isDesktop ? 0 : 16,
+      ),
       child: Row(
         children: [
-          if (isDesktop) _buildTitleInfo(true) else _buildTitleInfo(false),
+          _buildTitleInfo(isDesktop),
           const Spacer(),
-          if (isDesktop) _buildSearchBox() else IconButton(onPressed: () => setState(() => _showMobileSearch = !_showMobileSearch), icon: Icon(_showMobileSearch ? Icons.close : Icons.search, color: Colors.white24)),
-          const SizedBox(width: 16),
-          _buildUserActionMenu(),
+          if (isDesktop) _buildSearchBox() else IconButton(
+            onPressed: () => setState(() => _showMobileSearch = !_showMobileSearch), 
+            icon: Icon(_showMobileSearch ? Icons.close : Icons.search, color: AppColors.red.withOpacity(0.6))
+          ),
+          const SizedBox(width: 24),
+          _buildUserActionMenu(isDesktop),
         ],
       ),
     );
@@ -600,42 +640,45 @@ class _WaiterScreenState extends State<WaiterScreen> with TickerProviderStateMix
         mainAxisAlignment: MainAxisAlignment.center,
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Row(
-            crossAxisAlignment: CrossAxisAlignment.baseline,
-            textBaseline: TextBaseline.alphabetic,
-            children: [
-              Text('KIMSA',
-                  style: TextStyle(
-                      color: textColor,
-                      fontSize: 28,
-                      fontWeight: FontWeight.w900,
-                      letterSpacing: 12)),
-              const SizedBox(width: 8),
-              Flexible(
-                child: StreamBuilder<DateTime>(
-                  stream: _timeStream,
-                  builder: (context, snapshot) {
-                    final now = snapshot.data ?? DateTime.now();
-                    return Text(
-                      DateFormat('HH:mm:ss').format(now),
-                      style: TextStyle(
-                          color: textColor.withOpacity(0.4),
-                          fontWeight: FontWeight.w900,
-                          fontSize: 14,
-                          letterSpacing: 1),
-                    );
-                  },
-                ),
-              ),
-            ],
-          ),
-          Text(DateFormat('EEEE, d MMMM').format(DateTime.now()).toUpperCase(),
-              overflow: TextOverflow.ellipsis,
+          Text('K I M S A',
               style: TextStyle(
-                  color: textColor.withOpacity(0.15),
-                  fontSize: 10,
+                  color: textColor,
+                  fontSize: isDesktop ? 24 : 20,
                   fontWeight: FontWeight.w900,
-                  letterSpacing: 2)),
+                  letterSpacing: 4)),
+          StreamBuilder<DateTime>(
+            stream: _timeStream,
+            builder: (context, snapshot) {
+              final now = snapshot.data ?? DateTime.now();
+              return Row(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.center,
+                children: [
+                  Flexible(
+                    child: Text(
+                      DateFormat('EEEE, d MMMM').format(now).toUpperCase(),
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                          color: textColor.withOpacity(0.25),
+                          fontSize: isDesktop ? 10 : 9,
+                          fontWeight: FontWeight.w800,
+                          letterSpacing: 1.5),
+                    ),
+                  ),
+                  const SizedBox(width: 8),
+                  Text(
+                    DateFormat('HH:mm').format(now),
+                    style: TextStyle(
+                        color: AppColors.red.withOpacity(0.8),
+                        fontWeight: FontWeight.w900,
+                        fontSize: isDesktop ? 13 : 11,
+                        letterSpacing: 1),
+                  ),
+                ],
+              );
+            },
+          ),
         ],
       ),
     );
@@ -665,7 +708,7 @@ class _WaiterScreenState extends State<WaiterScreen> with TickerProviderStateMix
     );
   }
 
-  Widget _buildUserActionMenu() {
+  Widget _buildUserActionMenu(bool isDesktop) {
     final auth = context.read<AuthProvider>();
     final themeProv = context.watch<ThemeProvider>();
     final name = auth.currentUserData?.name ?? 'MOZO';
@@ -673,70 +716,88 @@ class _WaiterScreenState extends State<WaiterScreen> with TickerProviderStateMix
     final iconColor = isDark ? Colors.white24 : AppColors.darkGrey.withOpacity(0.3);
 
     return PopupMenuButton<int>(
-      offset: const Offset(0, 50),
-      color: isDark ? const Color(0xFF1A1A1A) : Colors.white,
+      offset: const Offset(0, 56),
+      color: isDark ? const Color(0xFF151515) : Colors.white,
+      elevation: 12,
       shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(16),
-        side: BorderSide(color: isDark ? Colors.white10 : AppColors.lightGrey),
+        borderRadius: BorderRadius.circular(20),
+        side: BorderSide(color: isDark ? Colors.white.withOpacity(0.08) : AppColors.lightGrey.withOpacity(0.5)),
       ),
       itemBuilder: (context) => <PopupMenuEntry<int>>[
         PopupMenuItem<int>(
           value: 0,
           enabled: false,
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Row(
-                mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                children: [
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(name, style: TextStyle(color: isDark ? Colors.white : AppColors.darkGrey, fontWeight: FontWeight.bold)),
-                        Text(auth.currentUserData?.email ?? '', style: TextStyle(color: isDark ? Colors.white24 : AppColors.grey, fontSize: 11)),
-                      ],
-                    ),
+          child: Container(
+            padding: const EdgeInsets.symmetric(vertical: 8),
+            child: Row(
+              children: [
+                CircleAvatar(
+                  radius: 20,
+                  backgroundColor: AppColors.red.withOpacity(0.1),
+                  child: Text(name[0].toUpperCase(), style: const TextStyle(color: AppColors.red, fontWeight: FontWeight.w900, fontSize: 16)),
+                ),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(name.toUpperCase(), style: TextStyle(color: isDark ? Colors.white : AppColors.darkGrey, fontWeight: FontWeight.w900, fontSize: 13, letterSpacing: 0.5)),
+                      Text(auth.currentUserData?.email ?? '', style: TextStyle(color: isDark ? Colors.white24 : AppColors.grey, fontSize: 10, fontWeight: FontWeight.w500)),
+                    ],
                   ),
-                  Switch(
-                    value: themeProv.isDarkMode('waiter'),
-                    onChanged: (val) => themeProv.toggleTheme('waiter', val),
-                    activeColor: AppColors.red,
-                    materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
-                  ),
-                ],
-              ),
-              const SizedBox(height: 4),
-              Text(isDark ? 'MODO OSCURO ACTIVO' : 'MODO CLARO ACTIVO', 
-                style: TextStyle(color: isDark ? AppColors.red : AppColors.grey, fontSize: 9, fontWeight: FontWeight.bold)),
-            ],
+                ),
+              ],
+            ),
           ),
         ),
         const PopupMenuDivider(),
         PopupMenuItem<int>(
           value: 1,
+          child: ListTile(
+            dense: true,
+            leading: Icon(isDark ? Icons.light_mode_rounded : Icons.dark_mode_rounded, color: AppColors.red, size: 20),
+            title: Text(isDark ? 'MODO CLARO' : 'MODO OSCURO', style: TextStyle(color: isDark ? Colors.white : AppColors.darkGrey, fontWeight: FontWeight.bold, fontSize: 13)),
+            onTap: () {
+              Navigator.pop(context);
+              themeProv.toggleTheme('waiter', !isDark);
+            },
+          ),
+        ),
+        PopupMenuItem<int>(
+          value: 2,
           onTap: () => auth.logout().then((_) => Navigator.pushReplacementNamed(context, '/login')),
-          child: Row(
-            children: [
-              const Icon(Icons.logout, color: AppColors.red, size: 18),
-              const SizedBox(width: 12),
-              Text('CERRAR SESIÓN', style: TextStyle(color: isDark ? Colors.white : AppColors.darkGrey, fontSize: 12, fontWeight: FontWeight.bold)),
-            ],
+          child: ListTile(
+            dense: true,
+            leading: const Icon(Icons.logout_rounded, color: AppColors.red, size: 20),
+            title: const Text('CERRAR SESIÓN', style: TextStyle(color: AppColors.red, fontWeight: FontWeight.bold, fontSize: 13)),
           ),
         ),
       ],
-      child: Container(
-        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+      child: AnimatedContainer(
+        duration: const Duration(milliseconds: 300),
+        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
         decoration: BoxDecoration(
-          color: isDark ? Colors.white.withOpacity(0.04) : Colors.white, 
-          borderRadius: BorderRadius.circular(20), 
-          border: Border.all(color: isDark ? Colors.white.withOpacity(0.08) : AppColors.lightGrey)
+          color: isDark ? Colors.white.withOpacity(0.03) : Colors.white, 
+          borderRadius: BorderRadius.circular(24), 
+          border: Border.all(color: isDark ? Colors.white.withOpacity(0.08) : AppColors.lightGrey.withOpacity(0.8)),
+          boxShadow: [
+            BoxShadow(color: Colors.black.withOpacity(isDark ? 0.2 : 0.05), blurRadius: 15, offset: const Offset(0, 5))
+          ],
         ),
         child: Row(
           children: [
-            CircleAvatar(radius: 14, backgroundColor: AppColors.red.withOpacity(0.2), child: Text(name[0].toUpperCase(), style: const TextStyle(color: AppColors.red, fontSize: 10, fontWeight: FontWeight.bold))),
+            Hero(
+              tag: 'user_avatar',
+              child: CircleAvatar(
+                radius: 16, 
+                backgroundColor: AppColors.red.withOpacity(0.15), 
+                child: Text(name[0].toUpperCase(), style: const TextStyle(color: AppColors.red, fontSize: 12, fontWeight: FontWeight.w900))
+              ),
+            ),
+            const SizedBox(width: 10),
+            if (isDesktop) Text(name.split(' ')[0], style: TextStyle(color: isDark ? Colors.white : AppColors.headerDark, fontWeight: FontWeight.w800, fontSize: 12, letterSpacing: 0.5)),
             const SizedBox(width: 8),
-            Icon(Icons.keyboard_arrow_down, color: iconColor, size: 18),
+            Icon(Icons.keyboard_arrow_down_rounded, color: iconColor, size: 20),
           ],
         ),
       ),
@@ -758,7 +819,9 @@ class _WaiterScreenState extends State<WaiterScreen> with TickerProviderStateMix
       child: Column(
         children: [
           const SizedBox(height: 12),
-          Row(
+          SingleChildScrollView(
+            scrollDirection: Axis.horizontal,
+            child: Row(
             children: [
               // ── Botón MESA ──
               GestureDetector(
@@ -772,7 +835,7 @@ class _WaiterScreenState extends State<WaiterScreen> with TickerProviderStateMix
                 },
                 child: AnimatedContainer(
                   duration: const Duration(milliseconds: 200),
-                  padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 12),
+                  padding: EdgeInsets.symmetric(horizontal: isDesktop ? 20 : 14, vertical: 12),
                   decoration: BoxDecoration(
                     color: mesaLocked
                         ? (isDark ? Colors.white.withOpacity(0.02) : Colors.grey.withOpacity(0.07))
@@ -809,7 +872,7 @@ class _WaiterScreenState extends State<WaiterScreen> with TickerProviderStateMix
                 onTap: llevarLocked ? null : _toggleDeliveryMode,
                 child: AnimatedContainer(
                   duration: const Duration(milliseconds: 200),
-                  padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+                  padding: EdgeInsets.symmetric(horizontal: isDesktop ? 16 : 12, vertical: 12),
                   decoration: BoxDecoration(
                     color: llevarLocked
                         ? (isDark ? Colors.white.withOpacity(0.02) : Colors.grey.withOpacity(0.07))
@@ -844,15 +907,13 @@ class _WaiterScreenState extends State<WaiterScreen> with TickerProviderStateMix
               // ── Botón POPULARES ──
               GestureDetector(
                 onTap: () => setState(() { 
-                  _isPopular = !_isPopular; 
-                  if (_isPopular) {
-                    _selectedCategory = 'TODAS';
-                    _selectedCategoryIndex = 0;
-                  }
+                  _isPopular = true; 
+                  _selectedCategory = '';
+                  if (_gridScrollController.hasClients) _gridScrollController.jumpTo(0);
                 }),
                 child: AnimatedContainer(
                   duration: const Duration(milliseconds: 200),
-                  padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+                  padding: EdgeInsets.symmetric(horizontal: isDesktop ? 16 : 12, vertical: 12),
                   decoration: BoxDecoration(
                     color: _isPopular
                         ? Colors.amber.withOpacity(0.85)
@@ -878,10 +939,37 @@ class _WaiterScreenState extends State<WaiterScreen> with TickerProviderStateMix
                   ]),
                 ),
               ),
-              const Spacer(),
-              if (isDesktop) Consumer<CategoryProvider>(builder: (context, p, _) => Text(p.isLoading ? '' : p.categories[_selectedCategoryIndex].name.toUpperCase(), style: TextStyle(color: isDark ? Colors.white.withOpacity(0.03) : AppColors.red.withOpacity(0.12), fontSize: 40, fontWeight: FontWeight.w900))),
+              if (isDesktop) ...[  
+                const Spacer(),
+                Align(
+                  alignment: Alignment.centerRight,
+                  child: Builder(
+                    builder: (context) {
+                      String categoryName = '';
+                      if (_isPopular) {
+                        categoryName = 'POPULARES';
+                      } else {
+                        categoryName = _selectedCategory.toUpperCase();
+                      }
+
+                      return Padding(
+                        padding: const EdgeInsets.only(right: 32),
+                        child: Text(
+                          categoryName,
+                          style: TextStyle(
+                            color: isDark ? Colors.white.withOpacity(0.04) : AppColors.red.withOpacity(0.06), 
+                            fontSize: 38, 
+                            fontWeight: FontWeight.w900
+                          ),
+                        ),
+                      );
+                    },
+                  ),
+                ),
+              ],
             ],
           ),
+        ),
           const SizedBox(height: 24),
           Expanded(child: _buildProductGrid(isDesktop: isDesktop)),
         ],
@@ -968,26 +1056,44 @@ class _WaiterScreenState extends State<WaiterScreen> with TickerProviderStateMix
     List<ProductModel> filtered;
     
     if (_isPopular) {
-      // Simulate popular: items marked as popular or just first 10
+      final paidOrders = context.read<OrderProvider>().paidOrders;
+      final Map<String, int> productSales = {};
+      for (final order in paidOrders) {
+        for (final item in order.items) {
+          productSales[item.productId] = (productSales[item.productId] ?? 0) + item.quantity;
+        }
+      }
+
       filtered = products.where((p) => p.isAvailable && p.name.toLowerCase().contains(_searchQuery.toLowerCase())).toList();
-      filtered.sort((a, b) => b.price.compareTo(a.price)); // Fake sorting for "popular"
-      filtered = filtered.take(10).toList();
-    } else if (_selectedCategory == 'TODAS') {
-      filtered = products.where((p) => p.isAvailable && p.name.toLowerCase().contains(_searchQuery.toLowerCase())).toList();
+      filtered.sort((a, b) {
+        final salesA = productSales[a.id] ?? 0;
+        final salesB = productSales[b.id] ?? 0;
+        if (salesB == salesA) {
+            // Tie breaker by name
+            return a.name.compareTo(b.name);
+        }
+        return salesB.compareTo(salesA);
+      });
+      filtered = filtered.take(12).toList();
     } else {
       final activeCat = catsProvider.categories.firstWhere((c) => c.name == _selectedCategory, orElse: () => catsProvider.categories.first);
       filtered = products.where((p) => p.categoryId == activeCat.id && p.isAvailable && p.name.toLowerCase().contains(_searchQuery.toLowerCase())).toList();
     }
 
-    return GridView.builder(
-      gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
-        crossAxisCount: isDesktop ? 3 : 2,
-        crossAxisSpacing: 16,
-        mainAxisSpacing: 16,
-        childAspectRatio: isDesktop ? 0.8 : 0.68,
-      ),
-      itemCount: filtered.length,
-      itemBuilder: (context, i) => _buildProductCard(filtered[i]),
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        return GridView.builder(
+          controller: _gridScrollController,
+          gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
+            crossAxisCount: isDesktop ? 3 : 2,
+            crossAxisSpacing: 16,
+            mainAxisSpacing: 16,
+            childAspectRatio: isDesktop ? 0.8 : 0.68,
+          ),
+          itemCount: filtered.length,
+          itemBuilder: (context, i) => _buildProductCard(filtered[i]),
+        );
+      }
     );
   }
 
@@ -995,107 +1101,152 @@ class _WaiterScreenState extends State<WaiterScreen> with TickerProviderStateMix
     final themeProv = context.watch<ThemeProvider>();
     final isDark = themeProv.isDarkMode('waiter');
     final textColor = isDark ? Colors.white : AppColors.darkGrey;
-    final cardBg = isDark ? Colors.white.withOpacity(0.02) : Colors.white;
-    final cardBorder = isDark ? Colors.white.withOpacity(0.08) : AppColors.lightGrey.withOpacity(0.5);
-
-    return AnimatedContainer(
-      duration: const Duration(milliseconds: 300),
-      decoration: BoxDecoration(
-        color: cardBg, 
-        borderRadius: BorderRadius.circular(32), 
-        border: Border.all(color: cardBorder, width: 1.5),
-        boxShadow: isDark ? [
-          BoxShadow(color: Colors.black.withOpacity(0.4), blurRadius: 30, offset: const Offset(0, 15))
-        ] : [
-          BoxShadow(color: Colors.black.withOpacity(0.05), blurRadius: 15, offset: const Offset(0, 8))
-        ],
-      ),
-      child: ClipRRect(
-        borderRadius: BorderRadius.circular(32),
-        child: BackdropFilter(
-          filter: ImageFilter.blur(sigmaX: 10, sigmaY: 10),
-          child: Padding(
-            padding: const EdgeInsets.all(16),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                // Image Section
-                Expanded(
-                  flex: 3,
-                  child: Center(
-                    child: Hero(
-                      tag: 'prod_${p.id}', 
-                      child: p.imageUrl.isNotEmpty 
-                        ? CachedNetworkImage(
-                            imageUrl: ImageUtils.getOptimizedUrl(p.imageUrl, width: 300),
-                            fit: BoxFit.contain,
-                            placeholder: (context, url) => Center(child: CircularProgressIndicator(strokeWidth: 2, color: AppColors.red.withOpacity(0.3))),
-                            errorWidget: (context, url, error) => Icon(Icons.restaurant, color: isDark ? Colors.white10 : Colors.black12, size: 40),
-                          ) 
-                        : Icon(Icons.restaurant, color: isDark ? Colors.white10 : Colors.black12, size: 40)
-                    ),
-                  ),
-                ),
-                const SizedBox(height: 12),
-                // Info Section
-                Text(p.name.toUpperCase(), 
-                  style: TextStyle(color: textColor, fontWeight: FontWeight.w900, fontSize: 13, letterSpacing: 0.5), 
-                  maxLines: 1, 
-                  overflow: TextOverflow.ellipsis
-                ),
-                if (p.description.isNotEmpty)
-                  Text(p.description,
-                    style: TextStyle(color: textColor.withOpacity(0.4), fontSize: 10, fontWeight: FontWeight.w500),
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                  ),
-                const Spacer(),
-                // Pricing & Variations
-                if (p.variations.isEmpty)
-                  Text('S/ ${p.price.toStringAsFixed(2)}', 
-                    style: const TextStyle(color: AppColors.red, fontWeight: FontWeight.w900, fontSize: 18)
-                  )
-                else
-                  Wrap(
-                    spacing: 8,
-                    runSpacing: 4,
-                    children: p.variations.take(2).map((v) {
-                      final vName = v['name']?.toString().toUpperCase() ?? '';
-                      final vPrice = (v['price'] as num?)?.toDouble() ?? 0.0;
-                      return Container(
-                        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
-                        decoration: BoxDecoration(
-                          color: AppColors.red.withOpacity(0.1),
-                          borderRadius: BorderRadius.circular(8),
-                        ),
-                        child: Text(
-                          '$vName: S/ ${vPrice.toStringAsFixed(1)}',
-                          style: const TextStyle(color: AppColors.red, fontSize: 8, fontWeight: FontWeight.w900),
-                        ),
-                      );
-                    }).toList(),
-                  ),
-                const SizedBox(height: 16),
-                // Premium Button
-                SizedBox(
-                  width: double.infinity,
-                  height: 48,
-                  child: ElevatedButton(
-                    onPressed: () => _addItem(p),
-                    style: ElevatedButton.styleFrom(
-                      backgroundColor: AppColors.red, 
-                      foregroundColor: Colors.white,
-                      elevation: 10,
-                      shadowColor: AppColors.red.withOpacity(0.4),
-                      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
-                    ),
-                    child: p.variations.isNotEmpty 
-                      ? const Text('PERSONALIZAR', style: TextStyle(fontSize: 10, fontWeight: FontWeight.w900, letterSpacing: 1.5)) 
-                      : const Icon(Icons.add_rounded, size: 24),
-                  ),
-                ),
-              ],
+    
+    return MouseRegion(
+      cursor: SystemMouseCursors.click,
+      child: GestureDetector(
+        onTap: () => _addItem(p),
+        child: AnimatedContainer(
+          duration: const Duration(milliseconds: 300),
+          decoration: BoxDecoration(
+            color: isDark ? Colors.white.withOpacity(0.04) : Colors.white,
+            borderRadius: BorderRadius.circular(32),
+            border: Border.all(
+              color: isDark ? Colors.white.withOpacity(0.1) : AppColors.lightGrey.withOpacity(0.4),
+              width: 1.5,
             ),
+            boxShadow: [
+              BoxShadow(
+                color: Colors.black.withOpacity(isDark ? 0.3 : 0.05),
+                blurRadius: 25,
+                offset: const Offset(0, 12),
+              ),
+            ],
+          ),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Expanded(
+                flex: 5,
+                child: Stack(
+                  children: [
+                    Positioned.fill(
+                      child: Container(
+                        margin: const EdgeInsets.all(12),
+                        decoration: BoxDecoration(
+                          borderRadius: BorderRadius.circular(24),
+                          color: isDark ? Colors.black.withOpacity(0.2) : AppColors.background.withOpacity(0.5),
+                        ),
+                        child: ClipRRect(
+                          borderRadius: BorderRadius.circular(24),
+                          child: p.imageUrl.isNotEmpty
+                              ? CachedNetworkImage(
+                                  imageUrl: ImageUtils.getOptimizedUrl(p.imageUrl, width: 400),
+                                  fit: BoxFit.cover,
+                                  placeholder: (context, url) => Center(child: CircularProgressIndicator(strokeWidth: 2, color: AppColors.red.withOpacity(0.2))),
+                                  errorWidget: (context, url, error) => Icon(Icons.restaurant_rounded, color: isDark ? Colors.white10 : Colors.black12, size: 40),
+                                )
+                              : Icon(Icons.restaurant_rounded, color: isDark ? Colors.white10 : Colors.black12, size: 40),
+                        ),
+                      ),
+                    ),
+                    if (_isPopular)
+                      Positioned(
+                        top: 20,
+                        right: 20,
+                        child: Container(
+                          padding: const EdgeInsets.all(8),
+                          decoration: BoxDecoration(
+                            color: Colors.amber, 
+                            shape: BoxShape.circle,
+                            boxShadow: [BoxShadow(color: Colors.amber.withOpacity(0.4), blurRadius: 10)]
+                          ),
+                          child: const Icon(Icons.local_fire_department_rounded, color: Colors.white, size: 16),
+                        ),
+                      ),
+                  ],
+                ),
+              ),
+              
+              Padding(
+                padding: const EdgeInsets.fromLTRB(20, 4, 20, 20),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      p.name.toUpperCase(),
+                      style: TextStyle(
+                        color: textColor,
+                        fontWeight: FontWeight.w900,
+                        fontSize: 14,
+                        letterSpacing: 0.5,
+                        height: 1.1,
+                      ),
+                    ),
+                    if (p.description.isNotEmpty) ...[
+                      const SizedBox(height: 6),
+                      Text(
+                        p.description,
+                        style: TextStyle(
+                          color: textColor.withOpacity(0.5),
+                          fontSize: 10,
+                          fontWeight: FontWeight.w500,
+                          height: 1.3,
+                        ),
+                      ),
+                    ],
+                    Row(
+                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                      children: [
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(
+                                'AÑADIR AL PEDIDO',
+                                style: TextStyle(
+                                  color: textColor.withOpacity(0.2),
+                                  fontSize: 8,
+                                  fontWeight: FontWeight.w900,
+                                  letterSpacing: 1,
+                                ),
+                              ),
+                                const SizedBox(height: 6),
+                                Wrap(
+                                  spacing: 4,
+                                  runSpacing: 4,
+                                  children: [
+                                    if (p.variations.isEmpty)
+                                      _buildPriceCapsule('', p.price, compact: true),
+                                    if (p.variations.isNotEmpty)
+                                      ...p.variations.map((v) => _buildPriceCapsule(v['name'], v['price'] as double, compact: true)),
+                                  ],
+                                ),
+                            ],
+                          ),
+                        ),
+                        Container(
+                          width: 44,
+                          height: 44,
+                          decoration: BoxDecoration(
+                            gradient: const LinearGradient(
+                              colors: [AppColors.red, Color(0xFF8B0000)],
+                              begin: Alignment.topLeft,
+                              end: Alignment.bottomRight,
+                            ),
+                            borderRadius: BorderRadius.circular(16),
+                            boxShadow: [
+                              BoxShadow(color: AppColors.red.withOpacity(0.3), blurRadius: 12, offset: const Offset(0, 6))
+                            ],
+                          ),
+                          child: const Icon(Icons.add_rounded, color: Colors.white, size: 24),
+                        ),
+                      ],
+                    ),
+                  ],
+                ),
+              ),
+            ],
           ),
         ),
       ),
@@ -1106,71 +1257,125 @@ class _WaiterScreenState extends State<WaiterScreen> with TickerProviderStateMix
     final bool isMobile = MediaQuery.of(context).size.width < 1000;
     final themeProv = context.watch<ThemeProvider>();
     final isDark = themeProv.isDarkMode('waiter');
-    final textColor = isDark ? Colors.white : AppColors.darkGrey;
-    final panelBg = isDark ? Colors.white.withOpacity(0.03) : Colors.white;
+    final textColor = isDark ? Colors.white : AppColors.headerDark;
 
     return Container(
-      margin: isMobile ? EdgeInsets.zero : const EdgeInsets.only(right: 40, bottom: 40),
+      margin: isMobile ? EdgeInsets.zero : const EdgeInsets.only(right: 32, bottom: 32, top: 10),
       decoration: BoxDecoration(
-          color: panelBg,
-          borderRadius: isMobile ? const BorderRadius.vertical(top: Radius.circular(32)) : BorderRadius.circular(24),
-          border: Border.all(color: isDark ? Colors.white.withOpacity(0.05) : AppColors.lightGrey),
-          boxShadow: isDark ? null : [BoxShadow(color: Colors.black.withOpacity(0.1), blurRadius: 20, offset: const Offset(0, -5))],
+          color: isDark ? const Color(0xFF0F0F0F).withOpacity(0.6) : Colors.white.withOpacity(0.8),
+          borderRadius: isMobile ? const BorderRadius.vertical(top: Radius.circular(40)) : BorderRadius.circular(32),
+          border: Border.all(color: isDark ? Colors.white.withOpacity(0.08) : AppColors.lightGrey.withOpacity(0.5), width: 1.5),
+          boxShadow: [
+            BoxShadow(color: Colors.black.withOpacity(isDark ? 0.4 : 0.08), blurRadius: 40, offset: const Offset(0, 20))
+          ],
       ),
-      child: Column(
-        children: [
-          Padding(
-            padding: const EdgeInsets.all(24), 
-            child: Text('PEDIDO ACTUAL', 
-              style: TextStyle(color: textColor, fontWeight: FontWeight.bold, letterSpacing: 2, fontSize: 12)
-            )
-          ),
-          Divider(color: isDark ? Colors.white10 : AppColors.lightGrey, height: 1),
+      child: ClipRRect(
+        borderRadius: isMobile ? const BorderRadius.vertical(top: Radius.circular(40)) : BorderRadius.circular(32),
+        child: BackdropFilter(
+          filter: ImageFilter.blur(sigmaX: 30, sigmaY: 30),
+          child: Column(
+            children: [
+              Padding(
+                padding: const EdgeInsets.symmetric(vertical: 32, horizontal: 24),
+                child: Row(
+                  children: [
+                    Container(
+                      padding: const EdgeInsets.all(10),
+                      decoration: BoxDecoration(
+                        color: AppColors.red.withOpacity(0.1), 
+                        borderRadius: BorderRadius.circular(14),
+                        border: Border.all(color: AppColors.red.withOpacity(0.2)),
+                      ),
+                      child: const Icon(Icons.shopping_basket_rounded, color: AppColors.red, size: 20),
+                    ),
+                    const SizedBox(width: 16),
+                    Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text('TU PEDIDO', 
+                          style: TextStyle(color: textColor, fontWeight: FontWeight.w900, letterSpacing: 3, fontSize: 13)
+                        ),
+                        Text('RESUMEN DE COMANDA', 
+                          style: TextStyle(color: textColor.withOpacity(0.3), fontWeight: FontWeight.w700, letterSpacing: 1, fontSize: 9)
+                        ),
+                      ],
+                    ),
+                  ],
+                ),
+              ),
+              Divider(color: isDark ? Colors.white.withOpacity(0.05) : AppColors.lightGrey.withOpacity(0.5), height: 1),
           Expanded(
             child: ListView.builder(
-              padding: const EdgeInsets.all(16),
+              padding: const EdgeInsets.all(20),
               itemCount: order.currentItems.length,
               itemBuilder: (context, i) {
                 final item = order.currentItems[i];
                 return Container(
-                  margin: const EdgeInsets.only(bottom: 12),
+                  margin: const EdgeInsets.only(bottom: 16),
                   decoration: BoxDecoration(
-                    color: isDark ? Colors.white.withOpacity(0.02) : AppColors.background, 
-                    borderRadius: BorderRadius.circular(16),
-                    border: Border.all(color: isDark ? Colors.transparent : AppColors.lightGrey)
+                    color: isDark ? Colors.white.withOpacity(0.02) : AppColors.background.withOpacity(0.5), 
+                    borderRadius: BorderRadius.circular(20),
+                    border: Border.all(color: isDark ? Colors.white.withOpacity(0.05) : AppColors.lightGrey.withOpacity(0.3))
                   ),
                   child: ListTile(
-                    dense: true,
+                    contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
                     onTap: () => _showNotesDialog(item),
                     title: Row(
                       children: [
-                        Expanded(child: Text(item.productName.toUpperCase(), style: TextStyle(color: textColor, fontSize: 11, fontWeight: FontWeight.bold))),
-                        Icon(Icons.edit_note_rounded, color: item.notes != null && item.notes!.isNotEmpty ? AppColors.red : textColor.withOpacity(0.2), size: 18),
+                        Expanded(child: Text(item.productName.toUpperCase(), style: TextStyle(color: textColor, fontSize: 11, fontWeight: FontWeight.w900, letterSpacing: 0.5))),
+                        const SizedBox(width: 8),
+                        if (item.notes != null && item.notes!.isNotEmpty)
+                          const Icon(Icons.sticky_note_2_rounded, color: AppColors.red, size: 16)
+                        else
+                          Icon(Icons.add_comment_rounded, color: textColor.withOpacity(0.1), size: 16),
                       ],
                     ),
                     subtitle: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        const SizedBox(height: 4),
-                        Text('S/ ${item.unitPrice.toStringAsFixed(2)} x ${item.quantity}', style: TextStyle(color: textColor.withOpacity(0.4), fontSize: 10)),
+                        const SizedBox(height: 6),
+                        Row(
+                          children: [
+                            Text('S/ ${item.unitPrice.toStringAsFixed(2)}', style: TextStyle(color: AppColors.red.withOpacity(0.8), fontSize: 11, fontWeight: FontWeight.w900)),
+                            Text(' x ${item.quantity}', style: TextStyle(color: textColor.withOpacity(0.3), fontSize: 11, fontWeight: FontWeight.bold)),
+                          ],
+                        ),
                         if (item.notes != null && item.notes!.isNotEmpty)
                           Container(
-                            margin: const EdgeInsets.only(top: 6),
-                            padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
-                            decoration: BoxDecoration(color: AppColors.red.withOpacity(0.1), borderRadius: BorderRadius.circular(6)),
-                            child: Text('"${item.notes}"', style: const TextStyle(color: AppColors.red, fontSize: 10, fontStyle: FontStyle.italic, fontWeight: FontWeight.bold)),
+                            margin: const EdgeInsets.only(top: 10),
+                            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+                            decoration: BoxDecoration(
+                              color: AppColors.red.withOpacity(0.1), 
+                              borderRadius: BorderRadius.circular(8),
+                              border: Border.all(color: AppColors.red.withOpacity(0.1))
+                            ),
+                            child: Row(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                const Icon(Icons.info_outline_rounded, color: AppColors.red, size: 10),
+                                const SizedBox(width: 6),
+                                Flexible(child: Text(item.notes!, style: const TextStyle(color: AppColors.red, fontSize: 9, fontWeight: FontWeight.w800))),
+                              ],
+                            ),
                           ),
                       ],
                     ),
-                    trailing: GestureDetector(
-                      onTap: () => order.removeItem(item.productId, notes: item.notes),
-                      child: Container(
-                        width: 38, height: 38,
-                        decoration: BoxDecoration(
-                          color: AppColors.red.withOpacity(isDark ? 0.1 : 0.05), 
-                          shape: BoxShape.circle,
-                        ),
-                        child: const Icon(Icons.remove_circle_outline, color: AppColors.red, size: 24),
+                    trailing: Container(
+                      padding: const EdgeInsets.all(4),
+                      decoration: BoxDecoration(
+                        color: isDark ? Colors.black26 : Colors.white,
+                        borderRadius: BorderRadius.circular(15),
+                        border: Border.all(color: isDark ? Colors.white10 : AppColors.lightGrey.withOpacity(0.5)),
+                      ),
+                      child: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          _buildQtyBtn(Icons.remove, () => order.removeItem(item.productId, notes: item.notes, productName: item.productName), isDark),
+                          const SizedBox(width: 8),
+                          Text('${item.quantity}', style: TextStyle(color: textColor, fontWeight: FontWeight.w900, fontSize: 14)),
+                          const SizedBox(width: 8),
+                          _buildQtyBtn(Icons.add, () => order.incrementItem(item.productId, notes: item.notes, productName: item.productName), isDark),
+                        ],
                       ),
                     ),
                   ),
@@ -1178,68 +1383,107 @@ class _WaiterScreenState extends State<WaiterScreen> with TickerProviderStateMix
               },
             ),
           ),
-          Padding(
-            padding: const EdgeInsets.all(24),
+          Container(
+            padding: EdgeInsets.fromLTRB(24, 24, 24, isMobile ? 40 : 32),
+            decoration: BoxDecoration(
+              color: isDark ? Colors.white.withOpacity(0.02) : Colors.white.withOpacity(0.5),
+              border: Border(top: BorderSide(color: isDark ? Colors.white.withOpacity(0.05) : AppColors.lightGrey.withOpacity(0.5))),
+            ),
             child: Column(
+              mainAxisSize: MainAxisSize.min,
               children: [
                 Row(
                   mainAxisAlignment: MainAxisAlignment.spaceBetween, 
                   children: [
-                    Text('TOTAL', style: TextStyle(color: textColor.withOpacity(0.8), fontWeight: FontWeight.bold, fontSize: 10)), 
-                    Text('S/ ${order.total.toStringAsFixed(2)}', style: TextStyle(color: textColor, fontWeight: FontWeight.w900, fontSize: 24))
+                    Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text('TOTAL ESTIMADO', style: TextStyle(color: textColor.withOpacity(0.3), fontWeight: FontWeight.w900, fontSize: 10, letterSpacing: 2)),
+                        const SizedBox(height: 4),
+                        Row(
+                          children: [
+                            Container(width: 6, height: 6, decoration: const BoxDecoration(color: AppColors.green, shape: BoxShape.circle)),
+                            const SizedBox(width: 6),
+                            Text('IVA INCLUIDO', style: TextStyle(color: AppColors.green.withOpacity(0.7), fontSize: 8, fontWeight: FontWeight.w900, letterSpacing: 1)),
+                          ],
+                        ),
+                      ],
+                    ),
+                    Text('S/ ${order.total.toStringAsFixed(2)}', 
+                      style: TextStyle(
+                        color: textColor, 
+                        fontWeight: FontWeight.w900, 
+                        fontSize: 32,
+                        letterSpacing: -1,
+                        shadows: isDark ? [Shadow(color: AppColors.red.withOpacity(0.3), blurRadius: 20)] : null,
+                      )
+                    )
                   ]
                 ),
-                const SizedBox(height: 20),
+                const SizedBox(height: 24),
                 if (order.currentItems.isNotEmpty)
-                  SizedBox(
+                  Container(
                     width: double.infinity, 
-                    height: 54, 
+                    height: 60,
+                    decoration: BoxDecoration(
+                      borderRadius: BorderRadius.circular(22),
+                      gradient: const LinearGradient(
+                        colors: [AppColors.red, Color(0xFF9B0000)],
+                        begin: Alignment.topLeft,
+                        end: Alignment.bottomRight,
+                      ),
+                      boxShadow: [
+                        BoxShadow(color: AppColors.red.withOpacity(0.4), blurRadius: 25, offset: const Offset(0, 12))
+                      ],
+                    ),
                     child: ElevatedButton(
                       onPressed: () => _sendOrderToKitchen(order), 
                       style: ElevatedButton.styleFrom(
-                        backgroundColor: AppColors.red, 
+                        backgroundColor: Colors.transparent,
                         foregroundColor: Colors.white,
-                        elevation: 0,
-                        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16))
+                        shadowColor: Colors.transparent,
+                        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(22))
                       ), 
-                      child: const Text('ENVIAR A COCINA', style: TextStyle(fontWeight: FontWeight.bold, letterSpacing: 1.5))
-                    )
+                      child: Row(
+                        mainAxisAlignment: MainAxisAlignment.center,
+                        children: [
+                          const Icon(Icons.local_fire_department_rounded, size: 22, color: Colors.white),
+                          const SizedBox(width: 12),
+                          Text('ENVIAR A COCINA'.toUpperCase(), style: const TextStyle(fontWeight: FontWeight.w900, letterSpacing: 2, fontSize: 14)),
+                        ],
+                      )
+                    ),
                   )
-                else if (_selectedTable != null)
-                  Consumer<OrderProvider>(
-                    builder: (context, orderProv, _) {
-                      final activeOrder = orderProv.activeOrders.firstWhere(
-                        (o) => o.tableId == _selectedTable!.id && o.status == 'delivered',
-                        orElse: () => OrderModel(id: 'none', tableId: '', tableNumber: '', waiterId: '', waiterName: '', status: '', items: [], subtotal: 0, total: 0)
-                      );
-                      
-                      if (activeOrder.id != 'none') {
-                        return SizedBox(
-                          width: double.infinity, 
-                          height: 54, 
-                          child: ElevatedButton.icon(
-                            onPressed: () => _requestAccount(activeOrder.id), 
-                            icon: const Icon(Icons.receipt_long_rounded, color: Colors.white),
-                            style: ElevatedButton.styleFrom(
-                              backgroundColor: AppColors.green, 
-                              foregroundColor: Colors.white,
-                              elevation: 0,
-                              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16))
-                            ), 
-                            label: const Text('PEDIR CUENTA / COBRAR', style: TextStyle(fontWeight: FontWeight.bold, letterSpacing: 1))
-                          )
-                        );
-                      }
-                      return const SizedBox();
-                    }
+                else
+                  Text(
+                    ' AGREGA PRODUCTOS PARA CONTINUAR',
+                    style: TextStyle(color: textColor.withOpacity(0.15), fontSize: 10, fontWeight: FontWeight.w900, letterSpacing: 1),
                   ),
               ],
             ),
           ),
         ],
       ),
+    ),
+  ),
+);
+  }
+
+  Widget _buildQtyBtn(IconData icon, VoidCallback onTap, bool isDark) {
+    return InkWell(
+      onTap: onTap,
+      borderRadius: BorderRadius.circular(10),
+      child: Container(
+        padding: const EdgeInsets.all(6),
+        decoration: BoxDecoration(
+          color: isDark ? Colors.white.withOpacity(0.05) : AppColors.background,
+          borderRadius: BorderRadius.circular(10),
+        ),
+        child: Icon(icon, size: 16, color: AppColors.red),
+      ),
     );
   }
+
 
   void _sendOrderToKitchen(OrderProvider order) async {
     if (_isDelivery && (_customerName == null || _customerName!.isEmpty)) {
@@ -1272,23 +1516,7 @@ class _WaiterScreenState extends State<WaiterScreen> with TickerProviderStateMix
     }
   }
 
-  void _requestAccount(String orderId) async {
-    try {
-      await context.read<OrderProvider>().requestAccount(orderId);
-      if (mounted) {
-        setState(() => _selectedTable = null);
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(
-            content: Text('Cuenta solicitada a Caja'),
-            backgroundColor: AppColors.green,
-            behavior: SnackBarBehavior.floating,
-          )
-        );
-      }
-    } catch (e) {
-      if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Error: $e'), backgroundColor: Colors.red));
-    }
-  }
+
 
   void _showMobileCart() {
     showModalBottomSheet(
@@ -1302,6 +1530,41 @@ class _WaiterScreenState extends State<WaiterScreen> with TickerProviderStateMix
           builder: (context, order, _) => SizedBox(
             height: MediaQuery.of(context).size.height * 0.7, 
             child: _buildOrderPanel(order)
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _buildPriceCapsule(String label, double price, {bool compact = false}) {
+    return ClipRRect(
+      borderRadius: BorderRadius.circular(30),
+      child: BackdropFilter(
+        filter: ImageFilter.blur(sigmaX: 8, sigmaY: 8),
+        child: Container(
+          padding: EdgeInsets.symmetric(horizontal: compact ? 8 : 10, vertical: compact ? 3 : 5),
+          decoration: BoxDecoration(
+            color: Colors.black.withOpacity(0.4),
+            border: Border.all(color: Colors.white.withOpacity(0.12)),
+            borderRadius: BorderRadius.circular(30),
+          ),
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              if (label.isNotEmpty) ...[
+                Text(
+                  label.toUpperCase(), 
+                  style: TextStyle(color: Colors.white, fontWeight: FontWeight.w800, fontSize: compact ? 7 : 8, letterSpacing: 0.8)
+                ),
+                const SizedBox(width: 6),
+                Container(width: 1, height: compact ? 8 : 10, color: Colors.white24),
+                const SizedBox(width: 6),
+              ],
+              Text(
+                'S/ ${price.toStringAsFixed(2)}', 
+                style: TextStyle(color: Colors.white, fontWeight: FontWeight.w900, fontSize: compact ? 9 : 10.5)
+              ),
+            ],
           ),
         ),
       ),

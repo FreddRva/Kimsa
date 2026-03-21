@@ -26,6 +26,13 @@ class ConfigProvider with ChangeNotifier {
           'address': 'Ciudad, País',
           'phone': '999 999 999',
           'currency': 'S/',
+          'kitchenRules': [
+            {'keyword': 'alita', 'station': '1'},
+            {'keyword': 'pizza', 'station': '1'},
+            {'keyword': 'hambu', 'station': '2'},
+            {'keyword': 'papa', 'station': '2'},
+            {'keyword': 'piqueo', 'station': '2'},
+          ],
         };
       }
     } catch (e) {

@@ -215,7 +215,7 @@ class NotificationProvider extends ChangeNotifier {
     // Escuchamos las órdenes que nos interesan según el rol
     List<String> targetStatuses = [];
     if (role == 'cashier' || role == 'admin') targetStatuses.add('waiting_payment');
-    if (role == 'waiter' || role == 'admin') targetStatuses.add('ready');
+    if (role == 'admin') targetStatuses.add('ready');
 
     if (targetStatuses.isEmpty) return;
 
@@ -295,12 +295,12 @@ class NotificationProvider extends ChangeNotifier {
 
     switch (role) {
       case 'kitchen':
-        await _fcm.subscribeToTopic('kitchen_orders');
-        debugPrint('FCM: Suscrito a kitchen_orders');
+        // Ya no hay pantalla de cocina, redirigimos a caja o nada
+        debugPrint('FCM: Rol cocina detectado, no se suscribe a topic de cocina (desactivado)');
         break;
       case 'waiter':
-        await _fcm.subscribeToTopic('ready_orders');
-        debugPrint('FCM: Suscrito a ready_orders');
+        // El usuario prefiere que el mozo no reciba alertas de 'ready' (solo en caja/admin)
+        debugPrint('FCM: Mozo no se suscribe a ready_orders por política de privacidad/flujo');
         break;
       case 'cashier':
         await _fcm.subscribeToTopic('cashier_orders');

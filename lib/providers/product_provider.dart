@@ -13,6 +13,10 @@ class ProductProvider extends ChangeNotifier {
   List<ProductModel> get products => _products;
   bool get isLoading => _isLoading;
 
+  List<ProductModel> getProductsByCategory(String categoryId) {
+    return _products.where((p) => p.categoryId == categoryId).toList();
+  }
+
   ProductProvider() {
     _listenToProducts();
   }
@@ -23,7 +27,9 @@ class ProductProvider extends ChangeNotifier {
     notifyListeners();
 
     _firestore.collection('products').snapshots().listen((snapshot) {
-      _products = snapshot.docs.map((doc) => ProductModel.fromDocument(doc)).toList();
+      final parsedProducts = snapshot.docs.map((doc) => ProductModel.fromDocument(doc)).toList();
+      parsedProducts.sort((a, b) => a.sortOrder.compareTo(b.sortOrder));
+      _products = parsedProducts;
       _isLoading = false;
       notifyListeners();
     }, onError: (error) {

@@ -8,6 +8,8 @@ class OrderItem {
   final double totalItemPrice;
   final String? notes;
   final String station; // Cocina de destino
+  final String status;  // 'pending', 'ready'
+  final List<Map<String, dynamic>> components; // Divisiones de impresión
 
   OrderItem({
     required this.productId,
@@ -17,6 +19,8 @@ class OrderItem {
     required this.totalItemPrice,
     this.notes,
     this.station = '1',
+    this.status = 'pending',
+    this.components = const [],
   });
 
   factory OrderItem.fromJson(Map<String, dynamic> json) {
@@ -28,6 +32,37 @@ class OrderItem {
       totalItemPrice: (json['totalItemPrice'] ?? 0).toDouble(),
       notes: json['notes'],
       station: json['station'] ?? '1',
+      status: json['status'] ?? 'pending',
+      components: (json['components'] as List? ?? [])
+          .map((c) => {
+                'name': c['name'] ?? '',
+                'station': c['station']?.toString() ?? '1',
+              })
+          .toList(),
+    );
+  }
+
+  OrderItem copyWith({
+    String? productId,
+    String? productName,
+    int? quantity,
+    double? unitPrice,
+    double? totalItemPrice,
+    String? notes,
+    String? station,
+    String? status,
+    List<Map<String, dynamic>>? components,
+  }) {
+    return OrderItem(
+      productId: productId ?? this.productId,
+      productName: productName ?? this.productName,
+      quantity: quantity ?? this.quantity,
+      unitPrice: unitPrice ?? this.unitPrice,
+      totalItemPrice: totalItemPrice ?? this.totalItemPrice,
+      notes: notes ?? this.notes,
+      station: station ?? this.station,
+      status: status ?? this.status,
+      components: components ?? this.components,
     );
   }
 
@@ -40,6 +75,8 @@ class OrderItem {
       'totalItemPrice': totalItemPrice,
       'notes': notes,
       'station': station,
+      'status': status,
+      'components': components,
     };
   }
 }
@@ -64,6 +101,11 @@ class OrderModel {
   final String? fcmToken;
   final bool isDelivery;        // true = Para llevar
   final String? customerName;   // Nombre del cliente (para llevar)
+  final String? customerDocument; // DNI o RUC
+  final String? documentType;     // 'Boleta' o 'Factura'
+  final String? documentNumber;   // Serie-Correlativo (ej: B001-000001)
+  final String? hash;             // Hash de la firma digital (simulado)
+  final String? qrData;           // Datos para el QR de SUNAT (simulado)
 
   OrderModel({
     required this.id,
@@ -85,6 +127,11 @@ class OrderModel {
     this.fcmToken,
     this.isDelivery = false,
     this.customerName,
+    this.customerDocument,
+    this.documentType,
+    this.documentNumber,
+    this.hash,
+    this.qrData,
   });
 
   OrderModel copyWith({
@@ -107,6 +154,11 @@ class OrderModel {
     String? fcmToken,
     bool? isDelivery,
     String? customerName,
+    String? customerDocument,
+    String? documentType,
+    String? documentNumber,
+    String? hash,
+    String? qrData,
   }) {
     return OrderModel(
       id: id ?? this.id,
@@ -128,6 +180,11 @@ class OrderModel {
       fcmToken: fcmToken ?? this.fcmToken,
       isDelivery: isDelivery ?? this.isDelivery,
       customerName: customerName ?? this.customerName,
+      customerDocument: customerDocument ?? this.customerDocument,
+      documentType: documentType ?? this.documentType,
+      documentNumber: documentNumber ?? this.documentNumber,
+      hash: hash ?? this.hash,
+      qrData: qrData ?? this.qrData,
     );
   }
 
@@ -155,6 +212,11 @@ class OrderModel {
       fcmToken: json['fcmToken'],
       isDelivery: json['isDelivery'] ?? false,
       customerName: json['customerName'],
+      customerDocument: json['customerDocument'],
+      documentType: json['documentType'],
+      documentNumber: json['documentNumber'],
+      hash: json['hash'],
+      qrData: json['qrData'],
     );
   }
 
@@ -178,6 +240,23 @@ class OrderModel {
       if (fcmToken != null) 'fcmToken': fcmToken,
       'isDelivery': isDelivery,
       if (customerName != null) 'customerName': customerName,
+      if (customerDocument != null) 'customerDocument': customerDocument,
+      if (documentType != null) 'documentType': documentType,
+      if (documentNumber != null) 'documentNumber': documentNumber,
+      if (hash != null) 'hash': hash,
+      if (qrData != null) 'qrData': qrData,
     };
+  }
+
+  // Helpers for multi-station support
+  bool isStationReady(String station) {
+    final stationItems = items.where((i) => i.station == station);
+    if (stationItems.isEmpty) return true;
+    return stationItems.every((i) => i.status == 'ready');
+  }
+
+  bool areAllItemsReady() {
+    if (items.isEmpty) return false;
+    return items.every((i) => i.status == 'ready');
   }
 }

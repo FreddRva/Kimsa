@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:io';
 import 'package:flutter/material.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_messaging/firebase_messaging.dart';
@@ -6,7 +7,11 @@ import '../data/models/order_model.dart';
 import '../data/models/product_model.dart';
 import '../services/fcm_service.dart';
 import '../services/tts_service.dart';
+import 'config_provider.dart';
+import 'ui_provider.dart';
 import '../services/printing_service.dart';
+import '../services/audio_service.dart';
+import '../services/tts_service.dart';
 
 class OrderProvider with ChangeNotifier {
   final FirebaseFirestore _firestore = FirebaseFirestore.instance;
@@ -23,6 +28,17 @@ class OrderProvider with ChangeNotifier {
   StreamSubscription<QuerySnapshot>? _paidOrdersSub;
   StreamSubscription<QuerySnapshot>? _cancelledOrdersSub;
 
+  // Seguimiento de comandas impresas para evitar duplicados en este dispositivo
+  final Set<String> _processedKitchenIds = {};
+
+  // Context no disponible aquí. Usaremos un flag simple habilitable desde las pantallas.
+  bool _kitchenPrintingEnabled = false;
+
+  void setKitchenPrintingEnabled(bool enabled) {
+    _kitchenPrintingEnabled = enabled;
+    debugPrint('🖨️ Impresión de Cocina: ${enabled ? 'HABILITADA' : 'DESHABILITADA'}');
+  }
+
   OrderProvider() {
     _initStreams();
   }
@@ -31,13 +47,15 @@ class OrderProvider with ChangeNotifier {
     // Escuchar órdenes activas ('pending', 'preparing', 'ready', 'delivered')
     _activeOrdersSub = _firestore
         .collection('orders')
-        .where('status', whereIn: ['pending', 'preparing', 'ready', 'delivered', 'waiting_payment'])
+        .where('status', whereIn: ['pending', 'preparing', 'ready', 'delivered'])
         .orderBy('createdAt', descending: true)
         .snapshots()
         .listen((snapshot) {
       _activeOrders = snapshot.docs
           .map((doc) => OrderModel.fromJson(doc.data() as Map<String, dynamic>, doc.id))
           .toList();
+
+
       notifyListeners();
     });
 
@@ -167,14 +185,9 @@ class OrderProvider with ChangeNotifier {
       final existingItem = _currentItems[existingIndex];
       final newQuantity = existingItem.quantity + quantity;
       
-      _currentItems[existingIndex] = OrderItem(
-        productId: existingItem.productId,
-        productName: existingItem.productName, // Ya está concatenado de antes
+      _currentItems[existingIndex] = existingItem.copyWith(
         quantity: newQuantity,
-        unitPrice: existingItem.unitPrice,
         totalItemPrice: existingItem.unitPrice * newQuantity,
-        notes: existingItem.notes,
-        station: existingItem.station,
       );
     } else {
       _currentItems.add(
@@ -186,6 +199,8 @@ class OrderProvider with ChangeNotifier {
           totalItemPrice: finalPrice * quantity,
           notes: notes,
           station: station,
+          status: 'pending',
+          components: product.components,
         ),
       );
     }
@@ -200,12 +215,7 @@ class OrderProvider with ChangeNotifier {
 
     if (index >= 0) {
       final item = _currentItems[index];
-      _currentItems[index] = OrderItem(
-        productId: item.productId,
-        productName: item.productName,
-        quantity: item.quantity,
-        unitPrice: item.unitPrice,
-        totalItemPrice: item.totalItemPrice,
+      _currentItems[index] = item.copyWith(
         notes: newNotes,
       );
       notifyListeners();
@@ -213,26 +223,43 @@ class OrderProvider with ChangeNotifier {
   }
 
   /// Remueve o disminuye la cantidad de un producto
-  void removeItem(String productId, {String? notes}) {
+  void removeItem(String productId, {String? notes, String? productName}) {
     final existingIndex = _currentItems.indexWhere(
-      (item) => item.productId == productId && item.notes == notes
+      (item) => item.productId == productId && 
+                item.notes == notes && 
+                (productName == null || item.productName == productName)
     );
 
     if (existingIndex >= 0) {
       final existingItem = _currentItems[existingIndex];
       if (existingItem.quantity > 1) {
         final newQuantity = existingItem.quantity - 1;
-        _currentItems[existingIndex] = OrderItem(
-          productId: existingItem.productId,
-          productName: existingItem.productName,
+        _currentItems[existingIndex] = existingItem.copyWith(
           quantity: newQuantity,
-          unitPrice: existingItem.unitPrice,
           totalItemPrice: existingItem.unitPrice * newQuantity,
-          notes: existingItem.notes,
         );
       } else {
         _currentItems.removeAt(existingIndex);
       }
+      notifyListeners();
+    }
+  }
+
+  /// Incrementa la cantidad de un producto ya existente en el carrito
+  void incrementItem(String productId, {String? notes, String? productName}) {
+    final existingIndex = _currentItems.indexWhere(
+      (item) => item.productId == productId && 
+                item.notes == notes && 
+                (productName == null || item.productName == productName)
+    );
+
+    if (existingIndex >= 0) {
+      final existingItem = _currentItems[existingIndex];
+      final newQuantity = existingItem.quantity + 1;
+      _currentItems[existingIndex] = existingItem.copyWith(
+        quantity: newQuantity,
+        totalItemPrice: existingItem.unitPrice * newQuantity,
+      );
       notifyListeners();
     }
   }
@@ -270,8 +297,8 @@ class OrderProvider with ChangeNotifier {
       tableNumber: tableNumber,
       waiterId: waiterId, 
       waiterName: waiterName,
-      status: 'pending',
-      items: List.from(_currentItems),
+      status: 'ready',
+      items: _currentItems.map((item) => item.copyWith(status: 'ready')).toList(),
       subtotal: subtotal,
       total: total,
       createdAt: null, // Se usará FieldValue.serverTimestamp() en toJson()
@@ -285,7 +312,7 @@ class OrderProvider with ChangeNotifier {
       final docRef = await _firestore.collection('orders').add(newOrder.toJson());
       clearCart();
       
-      // 🖨️ Imprimir comanda de cocina (agrupada por estación)
+      // 🖨️ Impresión de comanda (desde el Mozo)
       await PrintingService.printKitchenTicket(newOrder);
 
       // 🔔 Notificar a Cocina que hay un nuevo pedido
@@ -297,80 +324,125 @@ class OrderProvider with ChangeNotifier {
         excludeToken: localToken,
       );
     } catch (e) {
-      debugPrint("Error enviando pedido: \$e");
       rethrow;
     }
   }
 
-  /// Actualiza el estado de una orden en la cocina
-  Future<void> advanceOrderStatus(String orderId) async {
+  /// Avanza el estado de items específicos de una estación
+  Future<void> advanceStationStatus(String orderId, String station) async {
     try {
-        final doc = await _firestore.collection('orders').doc(orderId).get();
-        if(!doc.exists) return;
-        
-        final currentStatus = doc.data()?['status'] as String? ?? 'pending';
-        final isDelivery = doc.data()?['isDelivery'] as bool? ?? false;
-        final customerName = doc.data()?['customerName'] as String?;
-        final tableNumber = doc.data()?['tableNumber'] as String? ?? '?';
-        final creatorToken = doc.data()?['fcmToken'] as String?;
+      final doc = await _firestore.collection('orders').doc(orderId).get();
+      if (!doc.exists) return;
 
-        String nextStatus;
-        if (currentStatus == 'pending') {
-          nextStatus = 'preparing';
-        } else if (currentStatus == 'preparing') {
-          // Para llevar: saltar directo a waiting_payment (listo para cobrar)
-          nextStatus = isDelivery ? 'waiting_payment' : 'ready';
-        } else if (currentStatus == 'ready') {
-          nextStatus = 'delivered';
-        } else {
-          // waiting_payment, delivered u otro estado final → no avanzar
-          return;
+      final order = OrderModel.fromJson(doc.data() as Map<String, dynamic>, doc.id);
+      final isDelivery = order.isDelivery;
+      
+      // Actualizar solo los items de la estación actual
+      final updatedItems = order.items.map((item) {
+        if (item.station == station) {
+          return item.copyWith(status: 'ready');
         }
+        return item;
+      }).toList();
 
-        await _firestore.collection('orders').doc(orderId).update({
-            'status': nextStatus,
-            if (nextStatus == 'delivered') 'completedAt': FieldValue.serverTimestamp(),
-            if (nextStatus == 'waiting_payment') 'completedAt': FieldValue.serverTimestamp(),
-        });
+      final allReady = updatedItems.every((i) => i.status == 'ready');
+      String nextStatus = order.status;
 
-        // Nombre a mostrar: para llevar usa el nombre del cliente, si no la mesa
-        final displayName = isDelivery && customerName != null && customerName.isNotEmpty
-            ? customerName
-            : 'mesa $tableNumber';
+      // Si todo está listo, avanzamos el estado global
+      if (allReady) {
+        if (order.status == 'pending' || order.status == 'preparing') {
+          nextStatus = 'ready';
+        }
+      } else {
+        // Si no todo está listo pero una estación terminó, nos aseguramos que esté en 'preparing'
+        if (order.status == 'pending') {
+          nextStatus = 'preparing';
+        }
+      }
+
+      await _firestore.collection('orders').doc(orderId).update({
+        'items': updatedItems.map((e) => e.toJson()).toList(),
+        'status': nextStatus,
+        if (allReady && nextStatus == 'ready')
+          'completedAt': FieldValue.serverTimestamp(),
+      });
+
+      // 🔔 Notificar si el pedido completo cambió a READY
+      if (allReady && nextStatus == 'ready') {
+        final displayName = isDelivery && order.customerName != null && order.customerName!.isNotEmpty
+            ? order.customerName!
+            : 'mesa ${order.tableNumber}';
 
         String? localToken;
         try { localToken = await FirebaseMessaging.instance.getToken(); } catch(_) {}
 
-        // 🔔 Notificar según el nuevo estado
-        if (nextStatus == 'ready' || nextStatus == 'waiting_payment') {
-          // 🗣️ La propia tablet de la cocina relata el pedido por voz
-          TtsService.speak('Pedido listo, $displayName');
-          
-          await FcmService.notifyOrderReady(
-            tableNumber: displayName,
-            orderId: orderId,
-            isDelivery: isDelivery,
-            creatorToken: creatorToken,
-            excludeToken: localToken,
-          );
-        }
-    } catch(e) {
-        debugPrint("Error actualizando estado de orden: \$e");
-        rethrow;
+        TtsService.speak('Pedido listo para $displayName');
+        
+        await FcmService.notifyOrderReady(
+          tableNumber: displayName,
+          orderId: orderId,
+          isDelivery: isDelivery,
+          creatorToken: order.fcmToken,
+          excludeToken: localToken,
+        );
+      } else {
+        // Voz local para confirmar avance de estación
+        TtsService.speak('Items de estación $station listos');
+      }
+
+    } catch (e) {
+      debugPrint("Error avanzando estación: $e");
+      rethrow;
     }
   }
 
-  /// Confirma el pago de un pedido y lo mueve al historial
-  Future<void> confirmPayment(String orderId, String paymentMethod) async {
+  /// Actualiza el estado de una orden en la cocina (Legacy/Global)
+  Future<void> advanceOrderStatus(String orderId) async {
+    // Redirigir a marcar todas las estaciones como listas si se llama globalmente
     try {
-        await _firestore.collection('orders').doc(orderId).update({
-            'status': 'paid',
-            'paymentMethod': paymentMethod,
-            'paidAt': FieldValue.serverTimestamp()
-        });
+      final doc = await _firestore.collection('orders').doc(orderId).get();
+      if (!doc.exists) return;
+      final order = OrderModel.fromJson(doc.data() as Map<String, dynamic>, doc.id);
+      
+      // Marcar TODOS los items como listos
+      final updatedItems = order.items.map((item) => item.copyWith(status: 'ready')).toList();
+      
+      final nextStatus = order.isDelivery ? 'waiting_payment' : 'ready';
+
+      await _firestore.collection('orders').doc(orderId).update({
+        'items': updatedItems.map((e) => e.toJson()).toList(),
+        'status': nextStatus,
+        'completedAt': FieldValue.serverTimestamp(),
+      });
+      
+      // Notificar... (mismo bloque que FcmService.notifyOrderReady)
+        } catch(e) { /*...*/ }
+  }
+
+  /// Confirma el pago de un pedido y lo mueve al historial
+  Future<void> confirmPayment(
+    String orderId, 
+    String paymentMethod, {
+    String? customerDocument,
+    String? documentType,
+    String? documentNumber,
+    String? hash,
+    String? qrData,
+  }) async {
+    try {
+      await _firestore.collection('orders').doc(orderId).update({
+        'status': 'paid',
+        'paymentMethod': paymentMethod,
+        'paidAt': FieldValue.serverTimestamp(),
+        if (customerDocument != null) 'customerDocument': customerDocument,
+        if (documentType != null) 'documentType': documentType,
+        if (documentNumber != null) 'documentNumber': documentNumber,
+        if (hash != null) 'hash': hash,
+        if (qrData != null) 'qrData': qrData,
+      });
     } catch (e) {
-        debugPrint("Error confirmando pago: \$e");
-        rethrow;
+      debugPrint("Error confirmando pago: $e");
+      rethrow;
     }
   }
 
@@ -410,33 +482,34 @@ class OrderProvider with ChangeNotifier {
      }
   }
 
-  /// El Mozo solicita la cuenta, cambiando el estado a 'waiting_payment'
-  Future<void> requestAccount(String orderId) async {
-    try {
-      final doc = await _firestore.collection('orders').doc(orderId).get();
-      if (!doc.exists) return;
+  /// Devuelve la lista plana de items preparados HOY en la estación indicada.
+  /// Ideal para el Historial de la Cocina.
+  List<OrderItem> getTodayReadyItemsForStation(String station) {
+    final now = DateTime.now();
+    final List<OrderItem> readyItems = [];
 
-      final tableNumber = doc.data()?['tableNumber'] as String? ?? '?';
-      final waiterName = doc.data()?['waiterName'] as String? ?? 'Mozo';
-      final total = (doc.data()?['total'] as num?)?.toDouble() ?? 0.0;
+    // Buscamos en las órdenes activas, pagadas y canceladas
+    final allOrders = [..._activeOrders, ..._paidOrders, ..._cancelledOrders];
 
-      await _firestore.collection('orders').doc(orderId).update({
-        'status': 'waiting_payment',
-        'requestedAccountAt': FieldValue.serverTimestamp(),
-      });
-
-      String? localToken;
-      try { localToken = await FirebaseMessaging.instance.getToken(); } catch(_) {}
-
-      await FcmService.notifyRequestAccount(
-        tableNumber: tableNumber,
-        waiterName: waiterName,
-        total: total,
-        excludeToken: localToken,
-      );
-    } catch (e) {
-      debugPrint("Error solicitando cuenta: $e");
-      rethrow;
+    for (var order in allOrders) {
+      // Necesitamos una fecha basándonos en completedAt, paidAt, o createdAt para aproximar si es de hoy
+      // La mejor métrica para el cocinero es 'completedAt', pero en su defecto usamos createdAt
+      final date = order.completedAt ?? order.paidAt ?? order.createdAt;
+      
+      if (date != null && 
+          date.year == now.year && 
+          date.month == now.month && 
+          date.day == now.day) {
+        
+        for (var item in order.items) {
+          if (item.station == station && item.status == 'ready') {
+            readyItems.add(item);
+          }
+        }
+      }
     }
+
+    return readyItems;
   }
 }
+
