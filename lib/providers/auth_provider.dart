@@ -30,13 +30,23 @@ class AuthProvider extends ChangeNotifier {
   }
 
   Future<void> _fetchUserData(String uid, {String? emailLogin}) async {
+    _isLoading = true;
+    notifyListeners();
     try {
+      // Intentamos obtener del cache si estamos offline, Firestore lo hace auto si persiste habilitada
       final doc = await _firestore.collection('users').doc(uid).get();
       if (doc.exists) {
         _currentUserData = UserModel.fromDocument(doc);
-        debugPrint('Usuario cargado de Firestore. Rol: ${_currentUserData!.role}');
+        
+        if (!_currentUserData!.isActive) {
+          debugPrint('Acceso denegado: Usuario desactivado/eliminado ($uid)');
+          _currentUserData = null;
+          await _auth.signOut();
+          throw FirebaseAuthException(code: 'user-disabled', message: 'Tu cuenta ha sido desactivada.');
+        }
+        debugPrint('Usuario cargado de Firestore/Cache. Rol: ${_currentUserData!.role}');
       } else {
-        // Asignar rol automáticamente basado en el correo e INSERTARLO en la BD
+        // ... (resto de la lógica de creación automática)
         final email = emailLogin ?? firebaseUser?.email ?? '';
         String role = 'waiter';
         String name = 'Mozo';
@@ -45,21 +55,32 @@ class AuthProvider extends ChangeNotifier {
         else if (email.contains('caja')) { role = 'cashier'; name = 'Cajero'; }
         else if (email.contains('cocina')) { role = 'kitchen'; name = 'Cocina'; }
 
-        _currentUserData = UserModel(uid: uid, email: email, role: role, name: name);
+        _currentUserData = UserModel(uid: uid, email: email, role: role, name: name, isActive: true);
         
         await _firestore.collection('users').doc(uid).set({
           'email': email,
           'name': name,
           'role': role,
           'uid': uid,
+          'isActive': true,
           'createdAt': FieldValue.serverTimestamp(),
         }, SetOptions(merge: true));
-
-        debugPrint('Usuario NO existía. CREADO automáticamente en Firestore con rol: $role');
       }
     } catch (e) {
       debugPrint('Error fetching user data: $e');
-      _currentUserData = UserModel(uid: uid, email: firebaseUser?.email ?? '', role: 'waiter', name: 'Usuario Error');
+      // Si falla por internet, intentamos un modelo básico si ya tenemos el email
+      if (_currentUserData == null && firebaseUser != null) {
+         _currentUserData = UserModel(
+           uid: uid, 
+           email: firebaseUser?.email ?? '', 
+           role: 'waiter', // Fallback seguro
+           name: 'Usuario Offline'
+         );
+      }
+      if (e is FirebaseAuthException) rethrow;
+    } finally {
+      _isLoading = false;
+      notifyListeners();
     }
   }
 

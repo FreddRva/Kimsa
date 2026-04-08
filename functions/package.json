@@ -1,6 +1,6 @@
 {
-    "name": "kisma-functions",
-    "description": "Cloud Functions para Kisma - Notificaciones FCM",
+    "name": "kimsa-functions",
+    "description": "Cloud Functions para Kimsa - Notificaciones FCM",
     "scripts": {
         "serve": "firebase emulators:start --only functions",
         "shell": "firebase functions:shell",

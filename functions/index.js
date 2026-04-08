@@ -1,9 +1,63 @@
 const { initializeApp } = require('firebase-admin/app');
 const { getMessaging } = require('firebase-admin/messaging');
+const { getAuth } = require('firebase-admin/auth');
+const { getFirestore } = require('firebase-admin/firestore');
 const { onDocumentCreated, onDocumentUpdated } = require('firebase-functions/v2/firestore');
+const { onCall, HttpsError } = require('firebase-functions/v2/https');
 
 // Inicializar Firebase Admin
 initializeApp();
+
+/**
+ * Callable: eliminar un usuario (Auth + Firestore) desde Admin
+ * - Requiere estar autenticado
+ * - Requiere que el caller tenga rol 'admin' en /users/{callerUid}
+ */
+exports.adminDeleteUser = onCall(async (request) => {
+    const caller = request.auth;
+    if (!caller?.uid) {
+        throw new HttpsError('unauthenticated', 'Debes iniciar sesión.');
+    }
+
+    const targetUid = request.data?.uid;
+    if (typeof targetUid !== 'string' || targetUid.trim().length === 0) {
+        throw new HttpsError('invalid-argument', 'Falta uid del usuario a eliminar.');
+    }
+
+    const db = getFirestore();
+    const callerSnap = await db.collection('users').doc(caller.uid).get();
+    const callerRole = callerSnap.exists ? (callerSnap.data()?.role ?? 'unknown') : 'unknown';
+    if (callerRole !== 'admin') {
+        throw new HttpsError('permission-denied', 'Solo un administrador puede eliminar usuarios.');
+    }
+
+    // Evitar auto-eliminación accidental desde el panel
+    if (targetUid === caller.uid) {
+        throw new HttpsError('failed-precondition', 'No puedes eliminar tu propia cuenta desde aquí.');
+    }
+
+    try {
+        // 1) Eliminar de Firebase Auth
+        await getAuth().deleteUser(targetUid);
+    } catch (err) {
+        // Si ya no existe en Auth, seguimos borrando Firestore igual
+        const code = err?.code || '';
+        if (!String(code).includes('auth/user-not-found')) {
+            console.error('Error eliminando Auth user:', err);
+            throw new HttpsError('internal', 'No se pudo eliminar el usuario en Authentication.');
+        }
+    }
+
+    try {
+        // 2) Eliminar el perfil/rol de Firestore
+        await db.collection('users').doc(targetUid).delete();
+    } catch (err) {
+        console.error('Error eliminando Firestore user doc:', err);
+        throw new HttpsError('internal', 'Se eliminó en Authentication, pero falló al eliminar en Firestore.');
+    }
+
+    return { ok: true };
+});
 
 /**
  * Función 1: Notificar a COCINA cuando se crea un nuevo pedido
@@ -15,8 +69,10 @@ exports.notifyKitchenOnNewOrder = onDocumentCreated('orders/{orderId}', async (e
 
     console.log(`Nuevo pedido creado: ${event.params.orderId}`);
 
-    // Solo notificar si es un pedido nuevo (pending)
-    if (order.status !== 'pending') return;
+    // Notificar si es un pedido nuevo (pending) o directo a cocina (ready)
+    if (order.status !== 'pending' && order.status !== 'ready') return;
+
+    const isDirectToKitchen = order.status === 'ready';
 
     const itemCount = order.items?.length ?? 0;
     const tableNumber = order.tableNumber ?? '?';
@@ -60,6 +116,36 @@ exports.notifyKitchenOnNewOrder = onDocumentCreated('orders/{orderId}', async (e
         console.log('Notificación a cocina enviada:', response);
     } catch (error) {
         console.error('Error enviando notificación a cocina:', error);
+    }
+
+    // EXTRA: Si el pedido ya viene como 'ready', también debemos notificar al MOZO y CAJA
+    // (Porque ya está listo para ser servido o procesado)
+    if (isDirectToKitchen) {
+        const waiterMessage = {
+            topic: 'ready_orders',
+            notification: {
+                title: `✅ Nuevo Pedido Listo — Mesa ${tableNumber}`,
+                body: `Pedido directo de ${waiterName} listo para cocina/atención.`,
+            },
+            data: {
+                type: 'new_order', // Usamos new_order para activar sonido de mozo
+                orderId: event.params.orderId,
+                tableNumber: String(tableNumber),
+                waiterName: String(waiterName),
+            },
+            android: {
+                notification: {
+                    channelId: 'orders_channel',
+                    priority: 'high',
+                },
+            },
+        };
+        try {
+            await getMessaging().send(waiterMessage);
+            console.log('Notificación adicional a mozos/caja enviada (Direct-Ready)');
+        } catch (err) {
+            console.error('Error enviando notificación adicional:', err);
+        }
     }
 });
 

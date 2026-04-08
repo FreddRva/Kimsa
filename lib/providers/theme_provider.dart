@@ -5,12 +5,15 @@ class ThemeProvider extends ChangeNotifier {
   // Mapa para guardar el modo de cada rol: 'admin', 'waiter', 'kitchen', 'cashier'
   final Map<String, ThemeMode> _roleThemes = {
     'admin': ThemeMode.light,
-    'waiter': ThemeMode.light,
-    'kitchen': ThemeMode.light,
-    'cashier': ThemeMode.light,
+    'waiter': ThemeMode.dark,
+    'kitchen': ThemeMode.dark,
+    'cashier': ThemeMode.dark,
   };
 
-  ThemeMode getThemeMode(String role) => _roleThemes[role] ?? ThemeMode.light;
+  ThemeMode getThemeMode(String role) {
+    if (role == 'waiter' || role == 'cashier' || role == 'kitchen') return ThemeMode.dark;
+    return _roleThemes[role] ?? ThemeMode.light;
+  }
 
   bool isDarkMode(String role) => getThemeMode(role) == ThemeMode.dark;
 
@@ -19,6 +22,7 @@ class ThemeProvider extends ChangeNotifier {
   }
 
   void toggleTheme(String role, bool isOn) {
+    if (role == 'waiter' || role == 'cashier' || role == 'kitchen') return;
     _roleThemes[role] = isOn ? ThemeMode.dark : ThemeMode.light;
     _saveTheme(role, isOn);
     notifyListeners();

@@ -1,10 +1,10 @@
 import 'dart:ui';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
-import '../../../providers/table_provider.dart';
-import '../../../providers/theme_provider.dart';
-import '../../../data/models/table_model.dart';
-import '../../../core/app_colors.dart';
+import 'package:kimsa/providers/table_provider.dart';
+import 'package:kimsa/providers/theme_provider.dart';
+import 'package:kimsa/data/models/table_model.dart';
+import 'package:kimsa/core/app_colors.dart';
 
 class TableView extends StatefulWidget {
   final bool isMobile;

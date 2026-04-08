@@ -2,7 +2,7 @@ name: kimsa
 description: "A new Flutter project."
 # The following line prevents the package from being accidentally published to
 # pub.dev using `flutter pub publish`. This is preferred for private packages.
-publish_to: 'none' # Remove this line if you wish to publish to pub.dev
+publish_to: "none" # Remove this line if you wish to publish to pub.dev
 
 # The following defines the version and build number for your application.
 # A version number is three numbers separated by dots, like 1.2.43
@@ -36,19 +36,23 @@ dependencies:
   cloud_firestore: ^6.1.2
   firebase_auth: ^6.1.4
   firebase_storage: ^13.0.6
+  cloud_functions: ^6.0.1
   image_picker: ^1.1.2
   http: ^1.6.0
+  googleapis_auth: ^1.4.1
   fl_chart: ^0.69.0
   intl: ^0.20.2
   firebase_messaging: ^16.1.1
-  flutter_tts: ^3.8.3
+  flutter_tts: ^4.0.2
   shared_preferences: ^2.3.2
-  audioplayers: ^6.4.0
+  audioplayers: ^5.2.1
   cached_network_image: ^3.4.1
   flutter_thermal_printer: ^2.0.1
   esc_pos_utils_plus: ^2.0.4
   pdf: ^3.12.0
   printing: ^5.14.3
+  connectivity_plus: ^7.1.0
+  flutter_local_notifications: ^18.0.1
 
 dev_dependencies:
   flutter_test:
@@ -67,7 +71,6 @@ dev_dependencies:
 
 # The following section is specific to Flutter packages.
 flutter:
-
   # The following line ensures that the Material Icons font is
   # included with your application, so that you can use the icons in
   # the material Icons class.
@@ -76,6 +79,7 @@ flutter:
   assets:
     - assets/images/
     - assets/sounds/
+    - assets/service-account.json
 
   # An image asset can refer to one or more resolution-specific "variants", see
   # https://flutter.dev/to/resolution-aware-images
@@ -109,9 +113,14 @@ flutter_launcher_icons:
   ios: false
   windows:
     generate: true
-    image_path: "assets/images/Logo.png"
+    image_path: "assets/images/LogoOriginal.png"
     icon_size: 48
-  image_path: "assets/images/Logo.png"
+  web:
+    generate: true
+    image_path: "assets/images/LogoOriginal.png"
+    background_color: "#D32F2F"
+    theme_color: "#D32F2F"
+  image_path: "assets/images/LogoOriginal.png"
   min_sdk_android: 21
-  adaptive_icon_background: "#FFFFFF"
-  adaptive_icon_foreground: "assets/images/Logo.png"
+  adaptive_icon_background: "#D32F2F"
+  adaptive_icon_foreground: "assets/images/LogoOriginal.png"

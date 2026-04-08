@@ -6,25 +6,40 @@ class TtsService {
   static bool _isInitialized = false;
 
   static Future<void> init() async {
-    if (_isInitialized) return;
     try {
-      await _flutterTts.setLanguage("es-ES");
-      await _flutterTts.setSpeechRate(0.58);
-      await _flutterTts.setVolume(1.0);
-      await _flutterTts.setPitch(1.0);
+      if (_isInitialized) return;
       _isInitialized = true;
-      debugPrint("TTS Inicializado correctamente.");
+      
+      if (defaultTargetPlatform == TargetPlatform.windows) {
+        debugPrint('TTS: Modo Windows simple');
+      } else {
+        await _flutterTts.setLanguage("es-ES");
+        await _flutterTts.setSpeechRate(0.5);
+        await _flutterTts.setPitch(1.0);
+        await _flutterTts.setVolume(1.0);
+      }
+      debugPrint('TTS Inicializado.');
     } catch (e) {
-      debugPrint("Error inicializando TTS: $e");
+      debugPrint('Error TTS Init: $e');
     }
   }
 
   static Future<void> speak(String text) async {
     try {
+      if (text.isEmpty) return;
       if (!_isInitialized) await init();
-      await _flutterTts.speak(text);
+      
+      debugPrint('🎤 TTS: "$text"');
+      
+      if (defaultTargetPlatform == TargetPlatform.windows) {
+        // En Windows simplemente intentamos hablar sin esperar nada
+        _flutterTts.speak(text).catchError((e) => debugPrint('Error Voice: $e'));
+      } else {
+        await _flutterTts.awaitSpeakCompletion(true);
+        await _flutterTts.speak(text);
+      }
     } catch (e) {
-      debugPrint("Error reproduciendo TTS: $e");
+      debugPrint('Error TTS Speak: $e');
     }
   }
 

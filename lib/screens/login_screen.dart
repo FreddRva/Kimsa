@@ -12,17 +12,18 @@ class LoginScreen extends StatefulWidget {
   State<LoginScreen> createState() => _LoginScreenState();
 }
 
-class _LoginScreenState extends State<LoginScreen> with TickerProviderStateMixin {
+class _LoginScreenState extends State<LoginScreen>
+    with TickerProviderStateMixin {
   final _formKey = GlobalKey<FormState>();
   final _emailController = TextEditingController();
   final _passwordController = TextEditingController();
-  
+
   bool _obscurePassword = true;
   bool _isHoveringLogo = false;
 
   late AnimationController _bgController;
   late AnimationController _entranceController;
-  
+
   // Staggered animations
   late Animation<double> _logoFade;
   late Animation<Offset> _logoSlide;
@@ -81,7 +82,7 @@ class _LoginScreenState extends State<LoginScreen> with TickerProviderStateMixin
 
   void _onLogin() async {
     if (!_formKey.currentState!.validate()) return;
-    
+
     final authProvider = context.read<AuthProvider>();
     if (authProvider.isLoading) return;
 
@@ -102,9 +103,17 @@ class _LoginScreenState extends State<LoginScreen> with TickerProviderStateMixin
 
       String nextRoute = '/home';
       switch (role.toLowerCase()) {
-        case 'waiter': case 'mozo': nextRoute = '/waiter'; break;
-        case 'cashier': case 'cajero': nextRoute = '/cashier'; break;
-        case 'admin': nextRoute = '/admin'; break;
+        case 'waiter':
+        case 'mozo':
+          nextRoute = '/waiter';
+          break;
+        case 'cashier':
+        case 'cajero':
+          nextRoute = '/cashier';
+          break;
+        case 'admin':
+          nextRoute = '/admin';
+          break;
       }
       Navigator.of(context).pushReplacementNamed(nextRoute);
     } else {
@@ -119,7 +128,9 @@ class _LoginScreenState extends State<LoginScreen> with TickerProviderStateMixin
           children: [
             const Icon(Icons.error_outline, color: Colors.white),
             const SizedBox(width: 12),
-            Expanded(child: Text(message, style: const TextStyle(fontWeight: FontWeight.w600))),
+            Expanded(
+                child: Text(message,
+                    style: const TextStyle(fontWeight: FontWeight.w600))),
           ],
         ),
         backgroundColor: Colors.redAccent.shade700,
@@ -136,10 +147,39 @@ class _LoginScreenState extends State<LoginScreen> with TickerProviderStateMixin
       backgroundColor: Colors.black,
       body: Stack(
         children: [
-          // 1. Dynamic Deep Space Background
-          _buildSpaceBackground(),
-          
-          // 2. Animated Particles
+          // 1. Dynamic Background with Fondo.png
+          Positioned.fill(
+            child: Image.asset(
+              'assets/images/Fondo.png',
+              fit: BoxFit.cover,
+            ),
+          ),
+
+          // 2. Translucent Overlay (Nebula effect style)
+          Positioned.fill(
+            child: AnimatedBuilder(
+              animation: _bgController,
+              builder: (context, child) {
+                return Container(
+                  decoration: BoxDecoration(
+                    gradient: LinearGradient(
+                      colors: [
+                        Colors.black.withOpacity(0.6),
+                        AppColors.red.withOpacity(0.1),
+                        Colors.black.withOpacity(0.4),
+                      ],
+                      begin: Alignment.topLeft,
+                      end: Alignment.bottomRight,
+                      transform:
+                          GradientRotation(_bgController.value * 2 * math.pi),
+                    ),
+                  ),
+                );
+              },
+            ),
+          ),
+
+          // 3. Floating Particles
           _buildFloatingParticles(),
 
           // 3. Central Login Panel
@@ -184,13 +224,15 @@ class _LoginScreenState extends State<LoginScreen> with TickerProviderStateMixin
             // Moving Light Orbs
             _buildLightOrb(
               1.0 + 0.2 * math.sin(_bgController.value * 2 * math.pi),
-              Alignment(-0.8, -0.5 + 0.3 * math.cos(_bgController.value * 2 * math.pi)),
+              Alignment(-0.8,
+                  -0.5 + 0.3 * math.cos(_bgController.value * 2 * math.pi)),
               AppColors.red.withOpacity(0.15),
               600,
             ),
             _buildLightOrb(
               1.0 + 0.2 * math.cos(_bgController.value * 2 * math.pi),
-              Alignment(0.8, 0.5 + 0.3 * math.sin(_bgController.value * 2 * math.pi)),
+              Alignment(
+                  0.8, 0.5 + 0.3 * math.sin(_bgController.value * 2 * math.pi)),
               const Color(0xFF8B0000).withOpacity(0.1),
               800,
             ),
@@ -200,7 +242,8 @@ class _LoginScreenState extends State<LoginScreen> with TickerProviderStateMixin
     );
   }
 
-  Widget _buildLightOrb(double scale, Alignment alignment, Color color, double size) {
+  Widget _buildLightOrb(
+      double scale, Alignment alignment, Color color, double size) {
     return Align(
       alignment: alignment,
       child: Transform.scale(
@@ -236,47 +279,8 @@ class _LoginScreenState extends State<LoginScreen> with TickerProviderStateMixin
         position: _logoSlide,
         child: Column(
           children: [
-            MouseRegion(
-              onEnter: (_) => setState(() => _isHoveringLogo = true),
-              onExit: (_) => setState(() => _isHoveringLogo = false),
-              child: AnimatedContainer(
-                duration: const Duration(milliseconds: 600),
-                curve: Curves.elasticOut,
-                transform: Matrix4.identity()
-                  ..scale(_isHoveringLogo ? 1.1 : 1.0)
-                  ..rotateZ(_isHoveringLogo ? 0.05 : 0.0),
-                child: Hero(
-                  tag: 'app_logo',
-                  child: Image.asset('assets/images/Logo.png', height: 160),
-                ),
-              ),
-            ),
             const SizedBox(height: 24),
-            ShaderMask(
-              shaderCallback: (bounds) => const LinearGradient(
-                colors: [Colors.white, Color(0xFFFFD700), Colors.white],
-                stops: [0.0, 0.5, 1.0],
-              ).createShader(bounds),
-              child: const Text(
-                'K I M S A',
-                style: TextStyle(
-                  color: Colors.white,
-                  fontSize: 42,
-                  fontWeight: FontWeight.w900,
-                  letterSpacing: 20,
-                ),
-              ),
-            ),
-            const SizedBox(height: 8),
-            Text(
-              'EXPERIENCIA GASTRONÓMICA ELITE',
-              style: TextStyle(
-                color: Colors.white.withOpacity(0.5),
-                fontSize: 12,
-                fontWeight: FontWeight.w700,
-                letterSpacing: 4,
-              ),
-            ),
+            // El logo y nombre ya están en la imagen Fondo.png del fondo
           ],
         ),
       ),
@@ -353,7 +357,8 @@ class _LoginScreenState extends State<LoginScreen> with TickerProviderStateMixin
       child: TextFormField(
         controller: controller,
         obscureText: isPassword && _obscurePassword,
-        style: const TextStyle(color: Colors.white, fontSize: 16, letterSpacing: 1),
+        style: const TextStyle(
+            color: Colors.white, fontSize: 16, letterSpacing: 1),
         decoration: InputDecoration(
           hintText: hint,
           hintStyle: TextStyle(
@@ -362,19 +367,27 @@ class _LoginScreenState extends State<LoginScreen> with TickerProviderStateMixin
             fontWeight: FontWeight.w700,
             letterSpacing: 2,
           ),
-          prefixIcon: Icon(icon, color: AppColors.red.withOpacity(0.8), size: 20),
-          suffixIcon: isPassword ? IconButton(
-            icon: Icon(
-              _obscurePassword ? Icons.visibility_off_outlined : Icons.visibility_outlined,
-              color: Colors.white.withOpacity(0.2),
-              size: 20,
-            ),
-            onPressed: () => setState(() => _obscurePassword = !_obscurePassword),
-          ) : null,
+          prefixIcon:
+              Icon(icon, color: AppColors.red.withOpacity(0.8), size: 20),
+          suffixIcon: isPassword
+              ? IconButton(
+                  icon: Icon(
+                    _obscurePassword
+                        ? Icons.visibility_off_outlined
+                        : Icons.visibility_outlined,
+                    color: Colors.white.withOpacity(0.2),
+                    size: 20,
+                  ),
+                  onPressed: () =>
+                      setState(() => _obscurePassword = !_obscurePassword),
+                )
+              : null,
           border: InputBorder.none,
-          contentPadding: const EdgeInsets.symmetric(horizontal: 24, vertical: 22),
+          contentPadding:
+              const EdgeInsets.symmetric(horizontal: 24, vertical: 22),
         ),
-        validator: (value) => (value == null || value.isEmpty) ? 'CAMPO REQUERIDO' : null,
+        validator: (value) =>
+            (value == null || value.isEmpty) ? 'CAMPO REQUERIDO' : null,
       ),
     );
   }
@@ -409,7 +422,8 @@ class _LoginScreenState extends State<LoginScreen> with TickerProviderStateMixin
                 ? const SizedBox(
                     height: 24,
                     width: 24,
-                    child: CircularProgressIndicator(color: Colors.white, strokeWidth: 2),
+                    child: CircularProgressIndicator(
+                        color: Colors.white, strokeWidth: 2),
                   )
                 : const Text(
                     'ACCEDER AL SISTEMA',
@@ -435,15 +449,15 @@ class _ParticlePainter extends CustomPainter {
   void paint(Canvas canvas, Size size) {
     final paint = Paint()..color = Colors.white.withOpacity(0.15);
     final rand = math.Random(42);
-    
+
     for (int i = 0; i < 50; i++) {
       final xBase = rand.nextDouble() * size.width;
       final yBase = rand.nextDouble() * size.height;
       final speed = rand.nextDouble() * 50 + 20;
-      
+
       final y = (yBase - (progress * speed)) % size.height;
       final s = rand.nextDouble() * 2 + 0.5;
-      
+
       canvas.drawCircle(Offset(xBase, y), s, paint);
     }
   }
@@ -451,4 +465,3 @@ class _ParticlePainter extends CustomPainter {
   @override
   bool shouldRepaint(_ParticlePainter oldDelegate) => true;
 }
-

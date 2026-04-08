@@ -30,14 +30,14 @@
         "platforms": {
             "android": {
                 "default": {
-                    "projectId": "kisma-7abcf",
-                    "appId": "1:120212172636:android:999926b881036370195b99",
+                    "projectId": "kimsa-1b7bc",
+                    "appId": "1:443956561712:android:640e3a0bee0510c026eaf5",
                     "fileOutput": "android/app/google-services.json"
                 }
             },
             "dart": {
                 "lib/firebase_options.dart": {
-                    "projectId": "kisma-7abcf",
+                    "projectId": "kimsa-1b7bc",
                     "configurations": {
                         "android": "1:120212172636:android:999926b881036370195b99",
                         "ios": "1:120212172636:ios:f57965415ef7100a195b99",

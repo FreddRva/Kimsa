@@ -1,12 +1,12 @@
 import 'dart:ui';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
-import '../../../providers/config_provider.dart';
-import '../../../providers/theme_provider.dart';
-import '../../../core/app_colors.dart';
-import '../../../data/models/order_model.dart';
-import '../../../data/models/product_model.dart';
-import '../../../services/printing_service.dart';
+import 'package:kimsa/providers/config_provider.dart';
+import 'package:kimsa/providers/theme_provider.dart';
+import 'package:kimsa/core/app_colors.dart';
+import 'package:kimsa/data/models/order_model.dart';
+import 'package:kimsa/data/models/product_model.dart';
+import 'package:kimsa/services/printing_service.dart';
 
 class SettingsView extends StatefulWidget {
   final bool isMobile;
@@ -17,6 +17,8 @@ class SettingsView extends StatefulWidget {
 }
 
 class _SettingsViewState extends State<SettingsView> {
+
+  bool _obscureToken = true;
 
   @override
   Widget build(BuildContext context) {
@@ -141,6 +143,13 @@ class _SettingsViewState extends State<SettingsView> {
           
           const SizedBox(height: 64),
           
+          _buildSectionHeader('Integración SUNAT', Icons.account_balance_rounded, textColor),
+          const SizedBox(height: 12),
+          Text('Configura la emisión de documentos electrónicos legales (SUNAT).', style: TextStyle(color: textColor.withOpacity(0.5), fontSize: 13, fontWeight: FontWeight.w500)),
+          const SizedBox(height: 24),
+          _buildInvoicingSection(provider, config, isDark, textColor, cardColor, borderColor),
+          const SizedBox(height: 64),
+          
           _buildSectionHeader('Pruebas de Hardware', Icons.print_rounded, textColor),
           const SizedBox(height: 8),
           Text('Verifica la conexión con tus tiqueteras térmicas y periféricos.', style: TextStyle(color: textColor.withOpacity(0.5), fontSize: 13, fontWeight: FontWeight.w500)),
@@ -157,13 +166,13 @@ class _SettingsViewState extends State<SettingsView> {
               ],
             )
           else
-            Row(
+            Wrap(
+              spacing: 24,
+              runSpacing: 24,
               children: [
-                Expanded(child: _buildTestPrintCard(context, '1', isDark, textColor, cardColor, borderColor)),
-                const SizedBox(width: 24),
-                Expanded(child: _buildTestPrintCard(context, '2', isDark, textColor, cardColor, borderColor)),
-                const SizedBox(width: 24),
-                Expanded(child: _buildTestReceiptCard(context, isDark, textColor, cardColor, borderColor)),
+                SizedBox(width: 300, child: _buildTestPrintCard(context, '1', isDark, textColor, cardColor, borderColor)),
+                SizedBox(width: 300, child: _buildTestPrintCard(context, '2', isDark, textColor, cardColor, borderColor)),
+                SizedBox(width: 300, child: _buildTestReceiptCard(context, isDark, textColor, cardColor, borderColor)),
               ],
             ),
           
@@ -354,7 +363,7 @@ class _SettingsViewState extends State<SettingsView> {
       )
     );
 
-    await PrintingService.printReceipt(testOrder);
+    await PrintingService.printReceipt(testOrder, config: context.read<ConfigProvider>().config);
   }
 
 
@@ -397,6 +406,77 @@ class _SettingsViewState extends State<SettingsView> {
           ),
         ),
       ],
+    );
+  }
+  Widget _buildInvoicingSection(ConfigProvider provider, Map<String, dynamic> config, bool isDark, Color textColor, Color cardColor, Color borderColor) {
+    final bool isEnabled = config['enableInvoicing'] ?? false;
+    final urlCtrl = TextEditingController(text: config['invoicingApiUrl'] ?? '');
+    final tokenCtrl = TextEditingController(text: config['invoicingToken'] ?? '');
+
+    return Container(
+      constraints: const BoxConstraints(maxWidth: 800),
+      padding: const EdgeInsets.all(32),
+      decoration: BoxDecoration(
+        color: cardColor,
+        borderRadius: BorderRadius.circular(32),
+        border: Border.all(color: borderColor),
+      ),
+      child: Column(
+        children: [
+          Row(
+            children: [
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text('Facturación Electrónica', style: TextStyle(fontWeight: FontWeight.w900, color: textColor, fontSize: 16)),
+                    const SizedBox(height: 4),
+                    Text('Habilitar emisión de Boletas y Facturas vía API de Terceros.', style: TextStyle(color: textColor.withOpacity(0.5), fontSize: 11)),
+                  ],
+                ),
+              ),
+              Switch(
+                value: isEnabled,
+                onChanged: (val) {
+                  provider.updateConfig({'enableInvoicing': val});
+                },
+                activeColor: AppColors.green,
+              ),
+            ],
+          ),
+          if (isEnabled) ...[
+            const SizedBox(height: 32),
+            const Divider(),
+            const SizedBox(height: 32),
+            _buildSettingsField('URL del API Facturador (PSE)', urlCtrl, Icons.link_rounded, isDark, textColor),
+            const SizedBox(height: 24),
+            _buildSettingsField(
+              'Token de Autorización', 
+              tokenCtrl, 
+              Icons.key_rounded, 
+              isDark, 
+              textColor, 
+              isPassword: _obscureToken,
+              suffixIcon: IconButton(
+                icon: Icon(_obscureToken ? Icons.visibility_off_rounded : Icons.visibility_rounded, color: AppColors.green.withOpacity(0.5)),
+                onPressed: () => setState(() => _obscureToken = !_obscureToken),
+              ),
+            ),
+            const SizedBox(height: 32),
+            SizedBox(
+              width: double.infinity,
+              child: ElevatedButton(
+                onPressed: () => provider.updateConfig({
+                  'invoicingApiUrl': urlCtrl.text.trim(),
+                  'invoicingToken': tokenCtrl.text.trim(),
+                }).then((_) => ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Credenciales de Facturación guardadas')))),
+                style: ElevatedButton.styleFrom(backgroundColor: AppColors.green, foregroundColor: Colors.white, padding: const EdgeInsets.symmetric(vertical: 18), shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16))),
+                child: const Text('GUARDAR CREDENCIALES', style: TextStyle(fontWeight: FontWeight.w900, letterSpacing: 1)),
+              ),
+            ),
+          ],
+        ],
+      ),
     );
   }
 }

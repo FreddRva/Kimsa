@@ -4,11 +4,11 @@ import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:cached_network_image/cached_network_image.dart';
-import '../../../providers/category_provider.dart';
-import '../../../providers/theme_provider.dart';
-import '../../../data/models/category_model.dart';
-import '../../../core/app_colors.dart';
-import '../../../core/utils/image_utils.dart';
+import 'package:kimsa/providers/category_provider.dart';
+import 'package:kimsa/providers/theme_provider.dart';
+import 'package:kimsa/data/models/category_model.dart';
+import 'package:kimsa/core/app_colors.dart';
+import 'package:kimsa/core/utils/image_utils.dart';
 
 class CategoryView extends StatefulWidget {
   final bool isMobile;
@@ -348,8 +348,29 @@ class _CategoryViewState extends State<CategoryView> {
                         ),
                       ),
                     const SizedBox(height: 8),
+                    Align(
+                      alignment: Alignment.centerLeft,
+                      child: Text('Estación de Impresión', 
+                        style: TextStyle(color: textColor, fontWeight: FontWeight.bold, fontSize: 13)),
+                    ),
+                    const SizedBox(height: 8),
+                    DropdownButtonFormField<String>(
+                      value: selectedStation,
+                      dropdownColor: bgColor,
+                      style: TextStyle(color: textColor),
+                      decoration: InputDecoration(
+                        prefixIcon: Icon(Icons.print_rounded, color: textColor.withOpacity(0.5)),
+                        border: const OutlineInputBorder(),
+                      ),
+                      items: const [
+                        DropdownMenuItem(value: '1', child: Text('Cocina 1')),
+                        DropdownMenuItem(value: '2', child: Text('Cocina 2')),
+                      ],
+                      onChanged: (v) => setDialogState(() => selectedStation = v ?? '1'),
+                    ),
+                    const SizedBox(height: 16),
                     SwitchListTile(
-                        title: Text('¿Categoría Activa?', style: TextStyle(color: textColor)),
+                         title: Text('¿Categoría Activa?', style: TextStyle(color: textColor)),
                         activeColor: AppColors.green,
                         value: isActive,
                         onChanged: (v) => setDialogState(() => isActive = v)),

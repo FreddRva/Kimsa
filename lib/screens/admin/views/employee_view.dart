@@ -1,11 +1,12 @@
 import 'dart:ui';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
-import '../../../providers/user_provider.dart';
-import '../../../providers/auth_provider.dart';
-import '../../../providers/theme_provider.dart';
-import '../../../data/models/user_model.dart';
-import '../../../core/app_colors.dart';
+import 'package:kimsa/providers/user_provider.dart';
+import 'package:kimsa/providers/auth_provider.dart';
+import 'package:kimsa/providers/theme_provider.dart';
+import 'package:kimsa/data/models/user_model.dart';
+import 'package:kimsa/core/app_colors.dart';
+import 'package:firebase_auth/firebase_auth.dart' hide AuthProvider;
 
 class EmployeeView extends StatefulWidget {
   final bool isMobile;
@@ -389,18 +390,43 @@ class _EmployeeViewState extends State<EmployeeView> {
                             );
                             await userProv.updateUser(updatedUser);
                           } else {
-                            final credential = await authProv.createSecondaryUser(
-                              emailCtrl.text.trim(), 
-                              passCtrl.text.trim()
-                            );
+                            try {
+                              final credential = await authProv.createSecondaryUser(
+                                emailCtrl.text.trim(), 
+                                passCtrl.text.trim()
+                              );
 
-                            final newUser = UserModel(
-                              uid: credential.user!.uid,
-                              email: emailCtrl.text.trim(),
-                              role: selectedRole,
-                              name: nameCtrl.text.trim()
-                            );
-                            await userProv.addUser(newUser);
+                              final newUser = UserModel(
+                                uid: credential.user!.uid,
+                                email: emailCtrl.text.trim(),
+                                role: selectedRole,
+                                name: nameCtrl.text.trim()
+                              );
+                              await userProv.addUser(newUser);
+                            } on FirebaseAuthException catch (e) {
+                              if (e.code == 'email-already-in-use') {
+                                // Intentar reactivar si existe en BD
+                                final reactivated = await userProv.reactivateUserByEmail(
+                                  emailCtrl.text.trim(),
+                                  nameCtrl.text.trim(),
+                                  selectedRole,
+                                );
+                                if (reactivated) {
+                                  if (ctx.mounted) {
+                                    ScaffoldMessenger.of(ctx).showSnackBar(const SnackBar(
+                                      content: Text('Cuenta reactivada exitosamente. Se usará su contraseña anterior.'),
+                                      backgroundColor: AppColors.green,
+                                    ));
+                                    Navigator.pop(ctx);
+                                  }
+                                  return; // Salir de la función con éxito
+                                } else {
+                                  throw Exception('El correo ya existe pero no se encontró en la base de datos de usuarios para reactivar.');
+                                }
+                              } else {
+                                rethrow;
+                              }
+                            }
                           }
                           
                           if (ctx.mounted) Navigator.pop(ctx);
@@ -440,7 +466,7 @@ class _EmployeeViewState extends State<EmployeeView> {
           backgroundColor: bgColor,
           title: const Text('Eliminar del Equipo', style: TextStyle(color: AppColors.red)),
           content: Text(
-              '¿Seguro que deseas eliminar a "${user.name}"? Seguirá existiendo en Auth pero perderá sus permisos de Kimsa.',
+              '¿Seguro que deseas eliminar a "${user.name}"? Se eliminará su acceso (Authentication) y su perfil/rol en Kimsa.',
               style: TextStyle(color: textColor)),
           actions: [
             TextButton(
@@ -453,7 +479,18 @@ class _EmployeeViewState extends State<EmployeeView> {
                     foregroundColor: Colors.white),
                 onPressed: () async {
                   Navigator.pop(ctx);
-                  await context.read<UserProvider>().deleteUser(user.uid);
+                  try {
+                    await context.read<UserProvider>().deleteUser(user.uid);
+                    if (!context.mounted) return;
+                    ScaffoldMessenger.of(context).showSnackBar(
+                      const SnackBar(content: Text('Usuario eliminado correctamente')),
+                    );
+                  } catch (e) {
+                    if (!context.mounted) return;
+                    ScaffoldMessenger.of(context).showSnackBar(
+                      SnackBar(content: Text('Error eliminando usuario: $e'), backgroundColor: AppColors.red),
+                    );
+                  }
                 },
                 child: const Text('Eliminar Acceso'))
           ],

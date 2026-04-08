@@ -8,10 +8,10 @@ class AuthService {
 
   /// Credenciales de prueba para desarrollo
   static const _testUsers = {
-    'admin@kisma.com': '1234',
-    'mozo@kisma.com': '1234',
-    'cocina@kisma.com': '1234',
-    'cajero@kisma.com': '1234',
+    'admin@kimsa.com': '1234',
+    'mozo@kimsa.com': '1234',
+    'cocina@kimsa.com': '1234',
+    'cajero@kimsa.com': '1234',
   };
 
   String? _currentUser;

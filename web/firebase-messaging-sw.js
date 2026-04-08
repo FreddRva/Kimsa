@@ -5,12 +5,13 @@ importScripts('https://www.gstatic.com/firebasejs/10.7.1/firebase-app-compat.js'
 importScripts('https://www.gstatic.com/firebasejs/10.7.1/firebase-messaging-compat.js');
 
 firebase.initializeApp({
-  apiKey: 'AIzaSyAYL_6pr79_oSJOhmUWN-G7i8LBM8S4j6I',
-  authDomain: 'kisma-7abcf.firebaseapp.com',
-  projectId: 'kisma-7abcf',
-  storageBucket: 'kisma-7abcf.firebasestorage.app',
-  messagingSenderId: '120212172636',
-  appId: '1:120212172636:web:1f324ce7586da690195b99',
+  apiKey: 'AIzaSyCjAdFNb-F1ghwfJT7rPEOSnmhsGqzgyr8',
+  authDomain: 'kimsa-1b7bc.firebaseapp.com',
+  projectId: 'kimsa-1b7bc',
+  storageBucket: 'kimsa-1b7bc.firebasestorage.app',
+  messagingSenderId: '443956561712',
+  appId: '1:443956561712:web:cf7c90ff024f13ec26eaf5',
+  measurementId: 'G-Q1S9VNNQV5'
 });
 
 const messaging = firebase.messaging();
@@ -21,7 +22,7 @@ messaging.onBackgroundMessage((payload) => {
 
   const type = payload.data?.type ?? '';
 
-  const notificationTitle = payload.notification?.title ?? 'Kisma Notificación';
+  const notificationTitle = payload.notification?.title ?? 'Kimsa Notificación';
   const notificationOptions = {
     body: payload.notification?.body ?? '',
     icon: '/icons/Icon-192.png',

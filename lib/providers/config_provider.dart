@@ -33,6 +33,12 @@ class ConfigProvider with ChangeNotifier {
             {'keyword': 'papa', 'station': '2'},
             {'keyword': 'piqueo', 'station': '2'},
           ],
+          'terminalPrinterMode': 'wifi', // wifi or bluetooth
+          'terminalIp': '192.168.1.100',
+          'terminalBluetoothId': 'CULQI_PRINTER',
+          'enableInvoicing': false, // Toggle para SUNAT
+          'invoicingApiUrl': '', 
+          'invoicingToken': '', 
         };
       }
     } catch (e) {

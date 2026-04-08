@@ -87,7 +87,7 @@ class OrderModel {
   final String tableNumber;
   final String waiterId;
   final String waiterName;
-  final String status; // 'pending', 'preparing', 'ready', 'delivered', 'paid', 'cancelled'
+  final String status; // 'pending', 'ready', 'delivered', 'paid', 'cancelled'
   final DateTime? createdAt;
   final DateTime? completedAt;
   final DateTime? paidAt;

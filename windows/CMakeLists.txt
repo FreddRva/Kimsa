@@ -1,6 +1,6 @@
 # Project-level configuration.
 cmake_minimum_required(VERSION 3.14)
-project(kisma LANGUAGES CXX)
+project(kimsa LANGUAGES CXX)
 
 # The name of the executable created for the application. Change this to change
 # the on-disk name of your application.
@@ -44,6 +44,10 @@ function(APPLY_STANDARD_SETTINGS TARGET)
   target_compile_definitions(${TARGET} PRIVATE "_HAS_EXCEPTIONS=0")
   target_compile_definitions(${TARGET} PRIVATE "$<$<CONFIG:Debug>:_DEBUG>")
   target_compile_definitions(${TARGET} PRIVATE "_CRT_SECURE_NO_WARNINGS")
+  # 🛡️ Fix for WinRT linker errors (LNK2019) in plugins like flutter_tts
+  if(WIN32)
+    target_link_libraries(${TARGET} PRIVATE runtimeobject.lib)
+  endif()
 endfunction()
 
 # Flutter library and tool build rules.

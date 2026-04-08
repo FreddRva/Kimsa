@@ -4,13 +4,13 @@ import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:cached_network_image/cached_network_image.dart';
-import '../../../providers/product_provider.dart';
-import '../../../providers/category_provider.dart';
-import '../../../providers/theme_provider.dart';
-import '../../../data/models/product_model.dart';
-import '../../../data/models/category_model.dart';
-import '../../../core/app_colors.dart';
-import '../../../core/utils/image_utils.dart';
+import 'package:kimsa/providers/product_provider.dart';
+import 'package:kimsa/providers/category_provider.dart';
+import 'package:kimsa/providers/theme_provider.dart';
+import 'package:kimsa/data/models/product_model.dart';
+import 'package:kimsa/data/models/category_model.dart';
+import 'package:kimsa/core/app_colors.dart';
+import 'package:kimsa/core/utils/image_utils.dart';
 
 class MenuView extends StatefulWidget {
   final bool isMobile;
@@ -33,120 +33,112 @@ class _MenuViewState extends State<MenuView> {
 
   @override
   Widget build(BuildContext context) {
-    final isDark = context.watch<ThemeProvider>().isDarkMode('admin');
-    final cardColor = isDark ? Colors.white.withOpacity(0.02) : Colors.white;
-    final borderColor = isDark ? Colors.white.withOpacity(0.08) : AppColors.lightGrey;
-    final textColor = isDark ? Colors.white : AppColors.headerDark;
+    final bool isDark = context.watch<ThemeProvider>().isDarkMode('admin');
+    final Color cardBackground = isDark ? const Color(0xFF1A1A1A) : Colors.white;
+    final Color borderColor = isDark ? Colors.white10 : Colors.black12;
+    final Color textColor = isDark ? Colors.white : AppColors.headerDark;
     
     final categoryProvider = context.watch<CategoryProvider>();
     final provider = context.watch<ProductProvider>();
     List<ProductModel> products = provider.products;
 
     if (_selectedCategoryFilter != 'TODAS') {
-      products = products
-          .where((p) => p.categoryId == _selectedCategoryFilter)
-          .toList();
+      products = products.where((p) => p.categoryId == _selectedCategoryFilter).toList();
     }
 
     if (_searchQuery.isNotEmpty) {
-      products = products
-          .where((p) => p.name.toLowerCase().contains(_searchQuery.toLowerCase()))
-          .toList();
+      products = products.where((p) => p.name.toLowerCase().contains(_searchQuery.toLowerCase())).toList();
     }
 
     return Container(
-      margin: EdgeInsets.all(widget.isMobile ? 16 : 32),
+      margin: EdgeInsets.all(widget.isMobile ? 12 : 24),
       decoration: BoxDecoration(
-        color: cardColor,
-        borderRadius: BorderRadius.circular(32),
+        color: cardBackground,
+        borderRadius: BorderRadius.circular(24),
         border: Border.all(color: borderColor),
-        boxShadow: [
-          BoxShadow(color: Colors.black.withOpacity(isDark ? 0.3 : 0.05), blurRadius: 30, offset: const Offset(0, 15))
-        ],
       ),
-      child: ClipRRect(
-        borderRadius: BorderRadius.circular(32),
-        child: BackdropFilter(
-          filter: ImageFilter.blur(sigmaX: 15, sigmaY: 15),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              // Enhanced Toolbar
-              Padding(
-                padding: const EdgeInsets.all(32),
-                child: widget.isMobile 
-                  ? Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          // Toolbar
+          Padding(
+            padding: EdgeInsets.all(widget.isMobile ? 16 : 32),
+            child: widget.isMobile 
+              ? Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Row(
+                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
                       children: [
-                        Row(
-                          mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                          children: [
-                            Text('Catálogo', style: TextStyle(fontSize: 22, fontWeight: FontWeight.w900, color: textColor, letterSpacing: -0.5)),
-                            _buildAddButton(true),
-                          ],
-                        ),
-                        const SizedBox(height: 24),
-                        _buildSearchBar(isDark, categoryProvider, textColor),
-                      ]
-                    )
-                  : Row(
-                      children: [
-                        Expanded(
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              Text('Catálogo de Productos', style: TextStyle(fontSize: 24, fontWeight: FontWeight.w900, color: textColor, letterSpacing: -0.5)),
-                              Text('Gestiona el inventario y disponibilidad en tiempo real', style: TextStyle(fontSize: 12, color: textColor.withOpacity(0.5), fontWeight: FontWeight.w500)),
-                            ],
-                          ),
-                        ),
-                        _buildSearchBar(isDark, categoryProvider, textColor),
-                        const SizedBox(width: 24),
-                        _buildAddButton(false),
+                        Text('Catálogo', style: TextStyle(fontSize: 22, fontWeight: FontWeight.bold, color: textColor)),
+                        _buildAddButton(true),
                       ],
                     ),
-              ),
-
-              Divider(height: 1, color: borderColor),
-
-              // Header for Desktop
-              if (!widget.isMobile)
-                Container(
-                  padding: const EdgeInsets.symmetric(horizontal: 32, vertical: 16),
-                  color: isDark ? Colors.white.withOpacity(0.02) : Colors.black.withOpacity(0.02),
-                  child: Row(
-                    children: [
-                      _headerLabel('CATEGORÍA', 3, textColor),
-                      _headerLabel('PRODUCTO', 4, textColor),
-                      _headerLabel('PRECIO', 2, textColor),
-                      _headerLabel('ESTADO', 2, textColor),
-                      const SizedBox(width: 100),
-                    ],
-                  ),
+                    const SizedBox(height: 16),
+                    _buildSearchBar(isDark, categoryProvider, textColor),
+                  ],
+                )
+              : Row(
+                  children: [
+                    Expanded(
+                      flex: 3,
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text('Catálogo de Productos', style: TextStyle(fontSize: 24, fontWeight: FontWeight.bold, color: textColor)),
+                          Text('Gestiona el inventario', style: TextStyle(fontSize: 12, color: textColor.withOpacity(0.5))),
+                        ],
+                      ),
+                    ),
+                    const SizedBox(width: 32),
+                    Expanded(
+                      flex: 4,
+                      child: _buildSearchBar(isDark, categoryProvider, textColor),
+                    ),
+                    const SizedBox(width: 32),
+                    _buildAddButton(false),
+                  ],
                 ),
-
-              if (!widget.isMobile) Divider(height: 1, color: borderColor),
-
-              // Main List
-              Expanded(
-                child: provider.isLoading
-                    ? const Center(child: CircularProgressIndicator(color: AppColors.green))
-                    : products.isEmpty
-                        ? _buildEmptyState()
-                        : ListView.separated(
-                            padding: const EdgeInsets.all(24),
-                            physics: const BouncingScrollPhysics(),
-                            itemCount: products.length,
-                            separatorBuilder: (_, __) => const SizedBox(height: 12),
-                            itemBuilder: (context, index) {
-                              final product = products[index];
-                              return _buildProductRow(product, widget.isMobile, isDark, textColor, borderColor, cardColor);
-                            },
-                          ),
-              ),
-            ],
           ),
-        ),
+
+          Divider(height: 1, color: borderColor),
+
+          // Header (Only Desktop)
+          if (!widget.isMobile)
+            Container(
+              padding: const EdgeInsets.symmetric(horizontal: 32, vertical: 16),
+              color: isDark ? Colors.white.withOpacity(0.02) : Colors.black.withOpacity(0.02),
+              child: Row(
+                children: [
+                  _headerLabel('CATEGORÍA', 3, textColor),
+                  _headerLabel('PRODUCTO', 4, textColor),
+                  _headerLabel('PRECIO', 2, textColor),
+                  _headerLabel('ESTADO', 2, textColor),
+                  const SizedBox(width: 100),
+                ],
+              ),
+            ),
+
+          if (!widget.isMobile) Divider(height: 1, color: borderColor),
+
+          // List content
+          Expanded(
+            child: provider.isLoading
+                ? const Center(child: CircularProgressIndicator(color: AppColors.green))
+                : products.isEmpty
+                    ? _buildEmptyState()
+                    : ListView.separated(
+                        padding: EdgeInsets.all(widget.isMobile ? 12 : 24),
+                        physics: const BouncingScrollPhysics(),
+                        itemCount: products.length,
+                        separatorBuilder: (_, __) => const SizedBox(height: 10),
+                        itemBuilder: (context, index) {
+                          final product = products[index];
+                          return _buildProductRow(product, widget.isMobile, isDark, textColor, borderColor, cardBackground);
+                        },
+                      ),
+          ),
+        ],
       ),
     );
   }
@@ -184,52 +176,57 @@ class _MenuViewState extends State<MenuView> {
 
   Widget _buildSearchBar(bool isDark, CategoryProvider catProv, Color textColor) {
     return Row(
-      mainAxisSize: MainAxisSize.min,
       children: [
         // Category Selector stylized as a chip
-        Container(
-          height: 52,
-          padding: const EdgeInsets.symmetric(horizontal: 16),
-          decoration: BoxDecoration(
-            color: isDark ? Colors.white.withOpacity(0.05) : Colors.black.withOpacity(0.05),
-            borderRadius: BorderRadius.circular(16),
-          ),
-          child: DropdownButtonHideUnderline(
-            child: DropdownButton<String>(
-              value: _selectedCategoryFilter,
-              icon: Icon(Icons.filter_list_rounded, color: textColor.withOpacity(0.5), size: 18),
-              dropdownColor: isDark ? const Color(0xFF1A1A1A) : Colors.white,
+        Flexible(
+          flex: widget.isMobile ? 2 : 1,
+          child: Container(
+            height: 52,
+            padding: const EdgeInsets.symmetric(horizontal: 12),
+            decoration: BoxDecoration(
+              color: isDark ? Colors.white.withOpacity(0.05) : Colors.black.withOpacity(0.05),
               borderRadius: BorderRadius.circular(16),
-              style: TextStyle(color: textColor, fontWeight: FontWeight.w900, fontSize: 11, letterSpacing: 0.5),
-              items: [
-                const DropdownMenuItem(value: 'TODAS', child: Text('TODAS LAS CATEGORÍAS')),
-                ...catProv.categories.map((c) => DropdownMenuItem(value: c.id, child: Text(c.name.toUpperCase()))),
-              ],
-              onChanged: (val) {
-                if (val != null) setState(() => _selectedCategoryFilter = val);
-              },
+            ),
+            child: DropdownButtonHideUnderline(
+              child: DropdownButton<String>(
+                isExpanded: true,
+                value: _selectedCategoryFilter,
+                icon: Icon(Icons.filter_list_rounded, color: textColor.withOpacity(0.5), size: 18),
+                dropdownColor: isDark ? const Color(0xFF1A1A1A) : Colors.white,
+                borderRadius: BorderRadius.circular(16),
+                style: TextStyle(color: textColor, fontWeight: FontWeight.w900, fontSize: 10, letterSpacing: 0.5),
+                items: [
+                  const DropdownMenuItem(value: 'TODAS', child: Text('TODAS')),
+                  ...catProv.categories.map((c) => DropdownMenuItem(value: c.id, child: Text(c.name.toUpperCase()))),
+                ],
+                onChanged: (val) {
+                  if (val != null) setState(() => _selectedCategoryFilter = val);
+                },
+              ),
             ),
           ),
         ),
-        const SizedBox(width: 16),
+        const SizedBox(width: 12),
         // Modern Search Bar
-        Container(
-          width: widget.isMobile ? 180 : 320,
-          height: 52,
-          decoration: BoxDecoration(
-            color: isDark ? Colors.white.withOpacity(0.05) : Colors.black.withOpacity(0.05),
-            borderRadius: BorderRadius.circular(16),
-          ),
-          child: TextField(
-            controller: _searchController,
-            onChanged: (val) => setState(() => _searchQuery = val),
-            style: TextStyle(color: textColor, fontSize: 14, fontWeight: FontWeight.w600),
-            decoration: InputDecoration(
-              hintText: 'Buscar...',
-              hintStyle: TextStyle(color: textColor.withOpacity(0.3), fontWeight: FontWeight.w500),
-              prefixIcon: Icon(Icons.search_rounded, color: textColor.withOpacity(0.3), size: 20),
-              border: InputBorder.none,
-              contentPadding: const EdgeInsets.symmetric(vertical: 15),
+        Expanded(
+          flex: widget.isMobile ? 3 : 2,
+          child: Container(
+            height: 52,
+            decoration: BoxDecoration(
+              color: isDark ? Colors.white.withOpacity(0.05) : Colors.black.withOpacity(0.05),
+              borderRadius: BorderRadius.circular(16),
+            ),
+            child: TextField(
+              controller: _searchController,
+              onChanged: (val) => setState(() => _searchQuery = val),
+              style: TextStyle(color: textColor, fontSize: 13, fontWeight: FontWeight.w600),
+              decoration: InputDecoration(
+                hintText: 'Buscar...',
+                hintStyle: TextStyle(color: textColor.withOpacity(0.3), fontWeight: FontWeight.w500),
+                prefixIcon: Icon(Icons.search_rounded, color: textColor.withOpacity(0.3), size: 18),
+                border: InputBorder.none,
+                contentPadding: const EdgeInsets.symmetric(vertical: 15),
+              ),
             ),
           ),
         ),
@@ -406,7 +403,9 @@ class _MenuViewState extends State<MenuView> {
     bool isLoading = false;
     List<Map<String, dynamic>> variations =
         isEditing ? List<Map<String, dynamic>>.from(product.variations) : [];
-    String selectedStation = isEditing ? product.station : '1';
+    List<Map<String, dynamic>> localComponents = 
+        isEditing ? List<Map<String, dynamic>>.from(product.components) : [];
+    String selectedStation = isEditing ? product.station : '0';
 
     Uint8List? selectedImageBytes;
     String? selectedImageName;
@@ -420,6 +419,8 @@ class _MenuViewState extends State<MenuView> {
         final isDark = context.watch<ThemeProvider>().isDarkMode('admin');
         final bgColor = isDark ? const Color(0xFF1E1E1E) : Colors.white;
         final textColor = isDark ? Colors.white : Colors.black87;
+
+        String? errorMessage;
 
         return StatefulBuilder(
           builder: (context, setDialogState) {
@@ -617,7 +618,79 @@ class _MenuViewState extends State<MenuView> {
                             setDialogState(() => isAvailable = val),
                         contentPadding: EdgeInsets.zero,
                       ),
-                      const SizedBox(height: 16),
+                       const SizedBox(height: 16),
+                      Align(
+                          alignment: Alignment.centerLeft,
+                          child: Text('Estación de Impresión Principal',
+                              style: TextStyle(fontWeight: FontWeight.w600, color: textColor))),
+                      const SizedBox(height: 8),
+                      DropdownButtonFormField<String>(
+                        value: selectedStation,
+                        dropdownColor: bgColor,
+                        style: TextStyle(color: textColor),
+                        decoration: InputDecoration(
+                          prefixIcon: Icon(Icons.print_rounded, color: textColor.withOpacity(0.5)),
+                          border: const OutlineInputBorder(),
+                        ),
+                        items: const [
+                          DropdownMenuItem(value: '1', child: Text('Cocina 1')),
+                          DropdownMenuItem(value: '2', child: Text('Cocina 2')),
+                        ],
+                        onChanged: (v) => setDialogState(() => selectedStation = v ?? '1'),
+                      ),
+                      const SizedBox(height: 24),
+                      Align(
+                          alignment: Alignment.centerLeft,
+                          child: Row(
+                            children: [
+                              Text('Distribución de Componentes',
+                                  style: TextStyle(fontWeight: FontWeight.w700, color: textColor)),
+                              const SizedBox(width: 8),
+                              Icon(Icons.call_split_rounded, size: 16, color: AppColors.green.withOpacity(0.5)),
+                            ],
+                          )),
+                      const SizedBox(height: 4),
+                      Text('Usa esto para mandar partes del plato a otra cocina (ej: Papas a C2).',
+                          style: TextStyle(color: textColor.withOpacity(0.4), fontSize: 11)),
+                      const SizedBox(height: 12),
+                      Container(
+                        decoration: BoxDecoration(
+                            border: Border.all(color: isDark ? Colors.white24 : AppColors.lightGrey),
+                            borderRadius: BorderRadius.circular(8),
+                            color: isDark ? Colors.white.withOpacity(0.01) : Colors.black.withOpacity(0.01)),
+                        child: Column(
+                          children: [
+                            ...localComponents.map((c) {
+                              return ListTile(
+                                dense: true,
+                                leading: Icon(Icons.subdirectory_arrow_right_rounded, size: 16, color: AppColors.green),
+                                title: Text(c['name'] ?? '', style: TextStyle(color: textColor, fontWeight: FontWeight.bold)),
+                                subtitle: Text('Hacia: Cocina ${c['station'] ?? '1'}', style: TextStyle(color: textColor.withOpacity(0.5), fontSize: 10)),
+                                trailing: IconButton(
+                                  icon: const Icon(Icons.delete_outline, color: AppColors.red, size: 16),
+                                  onPressed: () {
+                                    setDialogState(() {
+                                      localComponents.remove(c);
+                                    });
+                                  },
+                                ),
+                              );
+                            }).toList(),
+                            TextButton.icon(
+                              onPressed: () {
+                                _showComponentSplitDialog(context, (name, station) {
+                                  setDialogState(() {
+                                    localComponents.add({'name': name, 'station': station});
+                                  });
+                                });
+                              },
+                              icon: const Icon(Icons.add_circle_outline_rounded, size: 16),
+                              label: const Text('Dividir Ticket (Ruta)', style: TextStyle(fontSize: 12)),
+                            )
+                          ],
+                        ),
+                      ),
+                      const SizedBox(height: 24),
                       Align(
                           alignment: Alignment.centerLeft,
                           child: Text('Variantes (Tamaños o Tipos)',
@@ -660,6 +733,18 @@ class _MenuViewState extends State<MenuView> {
                           ],
                         ),
                       ),
+                      if (errorMessage != null)
+                        Padding(
+                          padding: const EdgeInsets.only(top: 16),
+                          child: Text(
+                            errorMessage!,
+                            style: const TextStyle(
+                                color: AppColors.red,
+                                fontSize: 13,
+                                fontWeight: FontWeight.bold),
+                            textAlign: TextAlign.center,
+                          ),
+                        ),
                     ],
                   ),
                 ),
@@ -683,14 +768,16 @@ class _MenuViewState extends State<MenuView> {
                           if (nameCtrl.text.isEmpty ||
                               selectedCategoryId.isEmpty ||
                               (variations.isEmpty && price <= 0)) {
-                            ScaffoldMessenger.of(ctx).showSnackBar(const SnackBar(
-                                content: Text(
-                                    'Por favor, completa todos los campos correctamente.'),
-                                backgroundColor: AppColors.red));
+                            setDialogState(() {
+                              errorMessage = 'Por favor, completa todos los campos correctamente.';
+                            });
                             return;
                           }
 
-                          setDialogState(() => isLoading = true);
+                          setDialogState(() {
+                            isLoading = true;
+                            errorMessage = null;
+                          });
 
                           final provider = context.read<ProductProvider>();
                           String finalImageUrl =
@@ -716,6 +803,7 @@ class _MenuViewState extends State<MenuView> {
                               isAvailable: isAvailable,
                               sortOrder: int.tryParse(sortOrderCtrl.text) ?? 0,
                               station: selectedStation,
+                              components: localComponents,
                             );
 
                             if (isEditing) {
@@ -726,10 +814,10 @@ class _MenuViewState extends State<MenuView> {
                             if (ctx.mounted) Navigator.pop(ctx);
                           } catch (e) {
                             if (ctx.mounted) {
-                              ScaffoldMessenger.of(ctx).showSnackBar(SnackBar(
-                                  content: Text('Error: $e'),
-                                  backgroundColor: AppColors.red));
-                              setDialogState(() => isLoading = false);
+                              setDialogState(() {
+                                errorMessage = 'Error: $e';
+                                isLoading = false;
+                              });
                             }
                           }
                         },
@@ -747,6 +835,55 @@ class _MenuViewState extends State<MenuView> {
               ],
             );
           },
+        );
+      },
+    );
+  }
+
+  void _showComponentSplitDialog(BuildContext context, Function(String, String) onAdd) {
+    final nameCtrl = TextEditingController();
+    String station = '1';
+
+    showDialog(
+      context: context,
+      builder: (ctx) {
+        final isDark = Theme.of(context).brightness == Brightness.dark;
+        return AlertDialog(
+          backgroundColor: isDark ? const Color(0xFF1E1E1E) : Colors.white,
+          title: const Text('Dividir Ticket (Ruta)'),
+          content: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              TextField(
+                controller: nameCtrl,
+                decoration: const InputDecoration(labelText: 'Nombre de la parte (ej: Papas)'),
+                style: TextStyle(color: isDark ? Colors.white : Colors.black),
+              ),
+              const SizedBox(height: 16),
+              DropdownButtonFormField<String>(
+                value: station,
+                dropdownColor: isDark ? const Color(0xFF1E1E1E) : Colors.white,
+                decoration: const InputDecoration(labelText: 'Estación de Destino'),
+                items: const [
+                  DropdownMenuItem(value: '1', child: Text('Cocina 1')),
+                  DropdownMenuItem(value: '2', child: Text('Cocina 2')),
+                ],
+                onChanged: (v) => station = v ?? '1',
+              ),
+            ],
+          ),
+          actions: [
+            TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('Cancelar')),
+            ElevatedButton(
+              onPressed: () {
+                if (nameCtrl.text.isNotEmpty) {
+                  onAdd(nameCtrl.text.trim(), station);
+                  Navigator.pop(ctx);
+                }
+              },
+              child: const Text('Añadir'),
+            ),
+          ],
         );
       },
     );

@@ -5,6 +5,8 @@ import 'package:http/http.dart' as http;
 import 'dart:convert';
 import '../data/models/category_model.dart';
 
+import '../core/config/app_config.dart';
+
 class CategoryProvider extends ChangeNotifier {
   final FirebaseFirestore _firestore = FirebaseFirestore.instance;
   List<CategoryModel> _categories = [];
@@ -66,9 +68,9 @@ class CategoryProvider extends ChangeNotifier {
   // Upload Imagen a Cloudinary (Reutilizando preset de productos)
   Future<String> uploadImage(Uint8List fileBytes, String fileName) async {
     try {
-      final url = Uri.parse('https://api.cloudinary.com/v1_1/dbhg8cy24/image/upload');
+      final url = Uri.parse('https://api.cloudinary.com/v1_1/${AppConfig.cloudinaryCloudName}/image/upload');
       final request = http.MultipartRequest('POST', url)
-        ..fields['upload_preset'] = 'kisma_fotos'
+        ..fields['upload_preset'] = AppConfig.cloudinaryUploadPreset
         ..files.add(http.MultipartFile.fromBytes(
           'file',
           fileBytes,

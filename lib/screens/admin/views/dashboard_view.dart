@@ -4,10 +4,10 @@ import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import 'package:intl/intl.dart';
 import 'package:fl_chart/fl_chart.dart';
-import '../../../providers/order_provider.dart';
-import '../../../providers/theme_provider.dart';
-import '../../../data/models/order_model.dart';
-import '../../../core/app_colors.dart';
+import 'package:kimsa/providers/order_provider.dart';
+import 'package:kimsa/providers/theme_provider.dart';
+import 'package:kimsa/data/models/order_model.dart';
+import 'package:kimsa/core/app_colors.dart';
 
 class DashboardView extends StatelessWidget {
   final bool isMobile;
@@ -59,6 +59,11 @@ class DashboardView extends StatelessWidget {
 
               // Activity Section
               _buildRecentOrdersSection(context, orderProvider, isMobile),
+
+              const SizedBox(height: 32),
+
+              // Cancellations Audit Section
+              _buildRecentCancellationsSection(context, orderProvider, isMobile),
               
               const SizedBox(height: 40),
             ],
@@ -153,6 +158,97 @@ class DashboardView extends StatelessWidget {
     );
   }
 
+
+  Widget _buildRecentCancellationsSection(BuildContext context, OrderProvider provider, bool isMobile) {
+    final isDark = context.watch<ThemeProvider>().isDarkMode('admin');
+    final cardColor = isDark ? Colors.white.withOpacity(0.04) : Colors.white.withOpacity(0.8);
+    final borderColor = isDark ? AppColors.red.withOpacity(0.12) : AppColors.red.withOpacity(0.1);
+    final textColor = isDark ? Colors.white : AppColors.headerDark;
+
+    final recentCancellations = provider.cancelledOrders.take(5).toList();
+    
+    if (recentCancellations.isEmpty) return const SizedBox();
+
+    return Container(
+      decoration: BoxDecoration(
+        color: cardColor,
+        borderRadius: BorderRadius.circular(32),
+        border: Border.all(color: borderColor),
+        boxShadow: [
+          BoxShadow(color: AppColors.red.withOpacity(isDark ? 0.05 : 0.02), blurRadius: 20, offset: const Offset(0, 8))
+        ],
+      ),
+      child: ClipRRect(
+        borderRadius: BorderRadius.circular(32),
+        child: BackdropFilter(
+          filter: ImageFilter.blur(sigmaX: 15, sigmaY: 15),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Padding(
+                padding: const EdgeInsets.all(32),
+                child: Row(
+                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                  children: [
+                    Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text('AUDITORÍA DE ANULACIONES', style: TextStyle(color: AppColors.red, fontSize: 10, fontWeight: FontWeight.w900, letterSpacing: 2)),
+                        const SizedBox(height: 4),
+                        Text('Últimos Pedidos Cancelados', style: TextStyle(color: textColor, fontSize: 20, fontWeight: FontWeight.w900, letterSpacing: -0.5)),
+                      ],
+                    ),
+                    Icon(Icons.warning_amber_rounded, color: AppColors.red.withOpacity(0.5)),
+                  ],
+                ),
+              ),
+              SingleChildScrollView(
+                scrollDirection: Axis.horizontal,
+                physics: const BouncingScrollPhysics(),
+                child: DataTable(
+                  horizontalMargin: 32,
+                  columnSpacing: isMobile ? 30 : 60,
+                  dataRowMaxHeight: 70,
+                  columns: [
+                    DataColumn(label: Text('MESA / CLIENTE', style: _headingStyle(textColor))),
+                    DataColumn(label: Text('MOTIVO ANULACIÓN', style: _headingStyle(textColor))),
+                    DataColumn(label: Text('FECHA/HORA', style: _headingStyle(textColor))),
+                    DataColumn(label: Text('MONTO PERDIDO', style: _headingStyle(textColor))),
+                  ],
+                  rows: recentCancellations.map((o) {
+                    final data = o.toJson();
+                    return DataRow(cells: [
+                      DataCell(
+                        Text(o.isDelivery ? (o.customerName ?? 'Para Llevar') : 'MESA ${o.tableNumber}', 
+                          style: TextStyle(color: textColor, fontWeight: FontWeight.w800, fontSize: 14))
+                      ),
+                      DataCell(
+                        Container(
+                          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+                          decoration: BoxDecoration(color: AppColors.red.withOpacity(0.1), borderRadius: BorderRadius.circular(6)),
+                          child: Text((data['cancelReason'] ?? 'SIN MOTIVO').toUpperCase(), 
+                            style: const TextStyle(color: AppColors.red, fontSize: 9, fontWeight: FontWeight.w900, letterSpacing: 0.5)),
+                        )
+                      ),
+                      DataCell(
+                        Text(o.cancelledAt != null ? DateFormat('dd/MM HH:mm').format(o.cancelledAt!) : (o.createdAt != null ? DateFormat('dd/MM HH:mm').format(o.createdAt!) : '--:--'), 
+                          style: TextStyle(color: textColor.withOpacity(0.3), fontSize: 11, fontWeight: FontWeight.bold))
+                      ),
+                      DataCell(
+                        Text('S/ ${o.total.toStringAsFixed(2)}', 
+                          style: TextStyle(color: textColor.withOpacity(0.6), fontWeight: FontWeight.w900, fontSize: 14, decoration: TextDecoration.lineThrough))
+                      ),
+                    ]);
+                  }).toList(),
+                ),
+              ),
+              const SizedBox(height: 24),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
 
   Widget _buildRecentOrdersSection(BuildContext context, OrderProvider provider, bool isMobile) {
     final isDark = context.watch<ThemeProvider>().isDarkMode('admin');
@@ -316,30 +412,30 @@ class DashboardView extends StatelessWidget {
         mainAxisSpacing: 12,
         childAspectRatio: 1.1,
         children: [
-          _buildKpiCard(context, 'VENTAS HOY', 'S/ ${revenue.toStringAsFixed(0)}', '+12%', Icons.payments_rounded, true, isMobile, [const Color(0xFF00C853), const Color(0xFF004D1A)]),
-          _buildKpiCard(context, 'PEDIDOS', '$tickets', '+5%', Icons.shopping_basket_rounded, true, isMobile, [const Color(0xFF2196F3), const Color(0xFF004BA0)]),
-          _buildKpiCard(context, 'PROMEDIO', 'S/ ${avgTicket.toStringAsFixed(0)}', '-2%', Icons.analytics_rounded, false, isMobile, [const Color(0xFFFFAB00), const Color(0xFFC67100)]),
-          _buildKpiCard(context, 'OCUPACIÓN', '$activeTables', 'Salón', Icons.table_restaurant_rounded, true, isMobile, [const Color(0xFF7C4DFF), const Color(0xFF320b86)]),
+          _buildKpiCard(context, 'VENTAS HOY', 'S/ ${revenue.toStringAsFixed(0)}', '+12%', Icons.payments_rounded, [const Color(0xFF00C853), const Color(0xFF004D1A)], true, isMobile),
+          _buildKpiCard(context, 'PEDIDOS', '$tickets', '+5%', Icons.shopping_basket_rounded, [const Color(0xFF2196F3), const Color(0xFF004BA0)], true, isMobile),
+          _buildKpiCard(context, 'PROMEDIO', 'S/ ${avgTicket.toStringAsFixed(0)}', '-2%', Icons.analytics_rounded, [const Color(0xFFFFAB00), const Color(0xFFC67100)], false, isMobile),
+          _buildKpiCard(context, 'OCUPACIÓN', '$activeTables', 'Salón', Icons.table_restaurant_rounded, [const Color(0xFF7C4DFF), const Color(0xFF320b86)], true, isMobile),
         ],
       );
     }
 
     return Row(
       children: [
-        Expanded(child: _buildKpiCard(context, 'VENTAS HOY', 'S/ ${revenue.toStringAsFixed(2)}', '+12.5% vs ayer', Icons.payments_rounded, true, isMobile, [const Color(0xFF00C853), const Color(0xFF004D1A)])),
+        Expanded(child: _buildKpiCard(context, 'VENTAS HOY', 'S/ ${revenue.toStringAsFixed(2)}', '+12.5% vs ayer', Icons.payments_rounded, [const Color(0xFF00C853), const Color(0xFF004D1A)], true, isMobile)),
         const SizedBox(width: 20),
-        Expanded(child: _buildKpiCard(context, 'PEDIDOS COMPLETOS', '$tickets', '+5.2% vs ayer', Icons.shopping_basket_rounded, true, isMobile, [const Color(0xFF2196F3), const Color(0xFF004BA0)])),
+        Expanded(child: _buildKpiCard(context, 'PEDIDOS COMPLETOS', '$tickets', '+5.2% vs ayer', Icons.shopping_basket_rounded, [const Color(0xFF2196F3), const Color(0xFF004BA0)], true, isMobile)),
         const SizedBox(width: 20),
-        Expanded(child: _buildKpiCard(context, 'TICKET PROMEDIO', 'S/ ${avgTicket.toStringAsFixed(2)}', '-2.1% vs ayer', Icons.analytics_rounded, false, isMobile, [const Color(0xFFFFAB00), const Color(0xFFC67100)])),
+        Expanded(child: _buildKpiCard(context, 'TICKET PROMEDIO', 'S/ ${avgTicket.toStringAsFixed(2)}', '-2.1% vs ayer', Icons.analytics_rounded, [const Color(0xFFFFAB00), const Color(0xFFC67100)], false, isMobile)),
         const SizedBox(width: 20),
-        Expanded(child: _buildKpiCard(context, 'MESAS ACTIVAS', '$activeTables', 'Ocupación salón', Icons.table_restaurant_rounded, true, isMobile, [const Color(0xFF7C4DFF), const Color(0xFF320b86)])),
+        Expanded(child: _buildKpiCard(context, 'MESAS ACTIVAS', '$activeTables', 'Ocupación salón', Icons.table_restaurant_rounded, [const Color(0xFF7C4DFF), const Color(0xFF320b86)], true, isMobile)),
       ],
     );
   }
 
-  Widget _buildKpiCard(BuildContext context, String title, String value, String subtitle, IconData icon, bool isPositive, bool isMobile, List<Color> gradientColors) {
+  Widget _buildKpiCard(BuildContext context, String title, String value, String subtitle, IconData icon, List<Color> gradientColors, bool isPositive, bool isMobile) {
     final isDark = context.watch<ThemeProvider>().isDarkMode('admin');
-    final cardColor = isDark ? Colors.white.withOpacity(0.04) : Colors.white.withOpacity(0.8);
+    final cardColor = isDark ? Colors.white.withOpacity(0.04) : Colors.white;
     final borderColor = isDark ? Colors.white.withOpacity(0.08) : Colors.black.withOpacity(0.05);
     final textColor = isDark ? Colors.white : AppColors.headerDark;
 
@@ -527,23 +623,6 @@ class DashboardView extends StatelessWidget {
           ),
         ),
       ),
-    );
-  }
-
-  Widget _buildTopSectionHeader(BuildContext context, String title, Color borderColor, Color textColor) {
-    return Column(
-      children: [
-        Padding(
-          padding: const EdgeInsets.all(16),
-          child: Text(title,
-              style: TextStyle(
-                  color: textColor,
-                  fontSize: 12,
-                  fontWeight: FontWeight.w900,
-                  letterSpacing: 2)),
-        ),
-        Divider(height: 1, color: borderColor),
-      ],
     );
   }
 

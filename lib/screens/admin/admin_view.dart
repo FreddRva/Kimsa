@@ -1,44 +1,30 @@
-import 'dart:typed_data';
 import 'dart:ui';
 import 'dart:math' as math;
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
-import 'package:image_picker/image_picker.dart';
-import '../providers/auth_provider.dart';
-import '../providers/product_provider.dart';
-import '../providers/category_provider.dart';
-import '../providers/order_provider.dart';
-import '../providers/table_provider.dart';
-import '../providers/user_provider.dart';
-import '../providers/config_provider.dart';
-import '../providers/theme_provider.dart';
-import '../data/models/product_model.dart';
-import '../data/models/category_model.dart';
-import '../data/models/order_model.dart';
-import '../data/models/table_model.dart';
-import '../data/models/user_model.dart';
-import '../core/app_colors.dart';
-import 'package:fl_chart/fl_chart.dart';
-import 'package:intl/intl.dart';
-import 'package:cached_network_image/cached_network_image.dart';
-import '../core/utils/image_utils.dart';
-import 'admin/views/dashboard_view.dart';
-import 'admin/views/menu_view.dart';
-import 'admin/views/category_view.dart';
-import 'admin/views/table_view.dart';
-import 'admin/views/employee_view.dart';
-import 'admin/views/settings_view.dart';
-import 'admin/views/kitchen_distribution_view.dart';
+import 'package:kimsa/providers/auth_provider.dart';
+import 'package:kimsa/providers/theme_provider.dart';
+import 'package:kimsa/core/app_colors.dart';
+import 'package:kimsa/providers/notification_provider.dart';
+import 'package:kimsa/screens/admin/components/notification_center.dart';
+import 'views/dashboard_view.dart';
+import 'views/menu_view.dart';
+import 'views/category_view.dart';
+import 'views/table_view.dart';
+import 'views/employee_view.dart';
+import 'views/settings_view.dart';
+import 'views/station_distribution_view.dart';
+import '../../widgets/sync_indicator.dart';
 
 /// Pantalla de Administración (Dashboard & Configuración) - SaaS Premium
-class AdminScreen extends StatefulWidget {
-  const AdminScreen({super.key});
+class AdminView extends StatefulWidget {
+  const AdminView({super.key});
 
   @override
-  State<AdminScreen> createState() => _AdminScreenState();
+  State<AdminView> createState() => _AdminViewState();
 }
 
-class _AdminScreenState extends State<AdminScreen> with SingleTickerProviderStateMixin {
+class _AdminViewState extends State<AdminView> with TickerProviderStateMixin {
   int _selectedIndex = 0;
   bool _obscurePin = true;
   final GlobalKey<ScaffoldState> _scaffoldKey = GlobalKey<ScaffoldState>();
@@ -77,6 +63,7 @@ class _AdminScreenState extends State<AdminScreen> with SingleTickerProviderStat
                 child: _buildSidebar(isMobile: true),
               )
             : null,
+        endDrawer: const NotificationCenter(),
         body: Stack(
           children: [
             // Base Background & Animations
@@ -91,7 +78,7 @@ class _AdminScreenState extends State<AdminScreen> with SingleTickerProviderStat
                 Expanded(
                   child: Column(
                     children: [
-                      _buildTopHeader(isMobile),
+                      SafeArea(bottom: false, child: _buildTopHeader(isMobile)),
                       Expanded(
                         child: _buildMainContent(isMobile),
                       ),
@@ -131,25 +118,6 @@ class _AdminScreenState extends State<AdminScreen> with SingleTickerProviderStat
               _buildBranding(isMobile),
               const SizedBox(height: 12),
               
-              // Search Simulation (Visual decor)
-              if (!isMobile) Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 12),
-                child: Container(
-                  padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
-                  decoration: BoxDecoration(
-                    color: isDark ? Colors.white.withOpacity(0.03) : Colors.black.withOpacity(0.03),
-                    borderRadius: BorderRadius.circular(10),
-                  ),
-                  child: Row(
-                    children: [
-                      Icon(Icons.search_rounded, size: 16, color: (isDark ? Colors.white : AppColors.headerDark).withOpacity(0.3)),
-                      const SizedBox(width: 8),
-                      Text('BUSCAR...', style: TextStyle(fontSize: 10, color: (isDark ? Colors.white : AppColors.headerDark).withOpacity(0.2), fontWeight: FontWeight.bold, letterSpacing: 1)),
-                    ],
-                  ),
-                ),
-              ),
-              
               const SizedBox(height: 8),
 
               Expanded(
@@ -161,24 +129,22 @@ class _AdminScreenState extends State<AdminScreen> with SingleTickerProviderStat
                     _buildNavItem(0, Icons.dashboard_customize_rounded, 'Overview', isMobile),
                     _buildNavItem(1, Icons.restaurant_menu_rounded, 'Menú & Productos', isMobile),
                     _buildNavItem(2, Icons.collections_bookmark_rounded, 'Categorías', isMobile),
+                    _buildNavItem(3, Icons.call_split_rounded, 'Distribución Estaciones', isMobile),
                     
                     const SizedBox(height: 16),
                     _buildNavSection('OPERACIONES', isDark),
-                    _buildNavItem(3, Icons.table_bar_rounded, 'Gestión de Mesas', isMobile),
-                    _buildNavItem(5, Icons.lan_rounded, 'Distribución Estaciones', isMobile),
+                    _buildNavItem(4, Icons.table_bar_rounded, 'Gestión de Mesas', isMobile),
                     
                     const SizedBox(height: 16),
+
                     _buildNavSection('SISTEMA', isDark),
-                    _buildNavItem(4, Icons.badge_rounded, 'Equipo / Personal', isMobile),
+                    _buildNavItem(5, Icons.badge_rounded, 'Equipo / Personal', isMobile),
                     _buildNavItem(6, Icons.tune_rounded, 'Configuración', isMobile),
                     
                     const SizedBox(height: 40),
                   ],
                 ),
               ),
-
-              // Bottom User Quick Info
-              if (!isMobile) _buildSidebarUserCard(isDark),
             ],
           ),
         ),
@@ -197,38 +163,6 @@ class _AdminScreenState extends State<AdminScreen> with SingleTickerProviderStat
           fontWeight: FontWeight.w900, 
           letterSpacing: 2
         )
-      ),
-    );
-  }
-
-  Widget _buildSidebarUserCard(bool isDark) {
-    return Container(
-      margin: const EdgeInsets.all(16),
-      padding: const EdgeInsets.all(12),
-      decoration: BoxDecoration(
-        color: isDark ? Colors.white.withOpacity(0.03) : Colors.black.withOpacity(0.03),
-        borderRadius: BorderRadius.circular(16),
-        border: Border.all(color: isDark ? Colors.white.withOpacity(0.05) : Colors.black.withOpacity(0.05)),
-      ),
-      child: Row(
-        children: [
-          Container(
-            width: 36, height: 36,
-            decoration: const BoxDecoration(shape: BoxShape.circle, gradient: LinearGradient(colors: [AppColors.green, Color(0xFF0E7A0D)])),
-            child: const Icon(Icons.person_rounded, color: Colors.white, size: 18),
-          ),
-          const SizedBox(width: 12),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                const Text('Administrador', style: TextStyle(fontWeight: FontWeight.w800, fontSize: 13)),
-                Text('VER PERFIL', style: TextStyle(color: AppColors.green, fontWeight: FontWeight.w900, fontSize: 8, letterSpacing: 0.5)),
-              ],
-            ),
-          ),
-        ],
       ),
     );
   }
@@ -344,7 +278,7 @@ class _AdminScreenState extends State<AdminScreen> with SingleTickerProviderStat
 
     return Container(
       height: 85,
-      padding: EdgeInsets.fromLTRB(isMobile ? 12 : 32, 10, 32, 10),
+      padding: EdgeInsets.fromLTRB(isMobile ? 8 : 32, 10, isMobile ? 8 : 32, 10),
       child: Container(
         padding: const EdgeInsets.symmetric(horizontal: 16),
         decoration: BoxDecoration(
@@ -368,20 +302,25 @@ class _AdminScreenState extends State<AdminScreen> with SingleTickerProviderStat
                   ),
                   const SizedBox(width: 8),
                 ],
-                Column(
-                  mainAxisAlignment: MainAxisAlignment.center,
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text('CORE PANEL', style: TextStyle(color: AppColors.green, fontSize: 8, fontWeight: FontWeight.w900, letterSpacing: 2)),
-                    Text(_getScreenTitle().toUpperCase(),
-                        style: TextStyle(
-                            color: textColor,
-                            fontSize: isMobile ? 13 : 18,
-                            fontWeight: FontWeight.w900,
-                            letterSpacing: isMobile ? 1 : 2)),
-                  ],
+                Expanded(
+                  child: Column(
+                    mainAxisAlignment: MainAxisAlignment.center,
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text('CORE PANEL', style: TextStyle(color: AppColors.green, fontSize: 8, fontWeight: FontWeight.w900, letterSpacing: 2)),
+                      Text(_getScreenTitle().toUpperCase(),
+                          overflow: TextOverflow.ellipsis,
+                          maxLines: 1,
+                          style: TextStyle(
+                              color: textColor,
+                              fontSize: isMobile ? 12 : 18,
+                              fontWeight: FontWeight.w900,
+                              letterSpacing: isMobile ? 0.5 : 2)),
+                    ],
+                  ),
                 ),
-                const Spacer(),
+                Flexible(child: SyncIndicator(isDark: isDark)),
+                const SizedBox(width: 8),
                 
                 // Active Actions
                 Row(
@@ -391,9 +330,38 @@ class _AdminScreenState extends State<AdminScreen> with SingleTickerProviderStat
                       isDark ? Colors.orange : Colors.indigoAccent,
                       () => context.read<ThemeProvider>().toggleTheme('admin', !isDark)
                     ),
-                    const SizedBox(width: 12),
-                    _buildHeaderAction(Icons.notifications_none_rounded, textColor.withOpacity(0.4), () {}),
-                    const SizedBox(width: 16),
+                    const SizedBox(width: 8),
+                    Consumer<NotificationProvider>(
+                      builder: (context, provider, _) {
+                        final unreadCount = provider.unreadCount;
+                        return Stack(
+                          clipBehavior: Clip.none,
+                          children: [
+                            _buildHeaderAction(
+                              Icons.notifications_none_rounded, 
+                              textColor.withOpacity(0.4), 
+                              () => _scaffoldKey.currentState?.openEndDrawer()
+                            ),
+                            if (unreadCount > 0)
+                              Positioned(
+                                top: 4,
+                                right: 4,
+                                child: Container(
+                                  padding: const EdgeInsets.all(4),
+                                  decoration: const BoxDecoration(color: AppColors.red, shape: BoxShape.circle),
+                                  constraints: const BoxConstraints(minWidth: 16, minHeight: 16),
+                                  child: Text(
+                                    '$unreadCount',
+                                    style: const TextStyle(color: Colors.white, fontSize: 8, fontWeight: FontWeight.bold),
+                                    textAlign: TextAlign.center,
+                                  ),
+                                ),
+                              ),
+                          ],
+                        );
+                      }
+                    ),
+                    const SizedBox(width: 8),
                     
                     // User Menu
                     PopupMenuButton<String>(
@@ -410,17 +378,6 @@ class _AdminScreenState extends State<AdminScreen> with SingleTickerProviderStat
                         }
                       },
                       itemBuilder: (ctx) => [
-                        PopupMenuItem(
-                          value: 'profile',
-                          child: Row(
-                            children: [
-                              Icon(Icons.person_outline, size: 18, color: textColor),
-                              const SizedBox(width: 12),
-                              Text('Mi Perfil', style: TextStyle(color: textColor, fontWeight: FontWeight.bold)),
-                            ],
-                          ),
-                        ),
-                        const PopupMenuDivider(),
                         const PopupMenuItem(
                           value: 'logout',
                           child: Row(
@@ -488,11 +445,11 @@ class _AdminScreenState extends State<AdminScreen> with SingleTickerProviderStat
       case 2:
         return 'Gestor de Categorías';
       case 3:
-        return 'Gestión de Mesas';
-      case 4:
-        return 'Gestión de Empleados';
-      case 5:
         return 'Distribución de Estaciones';
+      case 4:
+        return 'Gestión de Mesas';
+      case 5:
+        return 'Gestión de Empleados';
       case 6:
         return 'Configuración de Sistema';
       default:
@@ -533,13 +490,13 @@ class _AdminScreenState extends State<AdminScreen> with SingleTickerProviderStat
       case 2:
         return CategoryView(key: const ValueKey('view2'), isMobile: isMobile);
       case 3:
-        return TableView(key: const ValueKey('view3'), isMobile: isMobile);
+        return StationDistributionView(key: const ValueKey('view3_dist'), isMobile: isMobile);
       case 4:
-        return EmployeeView(key: const ValueKey('view4'), isMobile: isMobile);
+        return TableView(key: const ValueKey('view3'), isMobile: isMobile);
       case 5:
-        return KitchenDistributionView(key: const ValueKey('view5'), isMobile: isMobile);
+        return EmployeeView(key: const ValueKey('view4'), isMobile: isMobile);
       case 6:
-        return SettingsView(key: const ValueKey('view6'), isMobile: isMobile);
+        return SettingsView(key: const ValueKey('view5'), isMobile: isMobile);
       default:
         return DashboardView(key: const ValueKey('view0'), isMobile: isMobile);
     }

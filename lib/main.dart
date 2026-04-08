@@ -2,16 +2,17 @@ import 'package:flutter/material.dart';
 import 'package:intl/date_symbol_data_local.dart';
 import 'core/app_colors.dart';
 import 'screens/login_screen.dart';
-import 'screens/waiter_screen.dart';
-import 'screens/cashier_screen.dart';
-import 'screens/admin_screen.dart';
+import 'screens/waiter/waiter_view.dart';
+import 'screens/cashier/cashier_view.dart';
+import 'screens/admin/admin_view.dart';
 import 'package:provider/provider.dart';
 import 'package:firebase_core/firebase_core.dart';
 import 'package:firebase_messaging/firebase_messaging.dart';
 import 'package:firebase_auth/firebase_auth.dart' hide AuthProvider;
 import 'package:cloud_firestore/cloud_firestore.dart';
-import 'package:flutter/foundation.dart' show kIsWeb;
+import 'package:flutter/foundation.dart' show kIsWeb, defaultTargetPlatform, TargetPlatform;
 import 'firebase_options.dart';
+import 'core/config/app_config.dart';
 
 // Providers
 import 'providers/auth_provider.dart';
@@ -23,13 +24,7 @@ import 'providers/user_provider.dart';
 import 'providers/config_provider.dart';
 import 'providers/notification_provider.dart';
 import 'providers/theme_provider.dart';
-
-// Background message handler (debe ser top-level, definido en notification_provider.dart)
-@pragma('vm:entry-point')
-Future<void> _firebaseMessagingBackgroundHandler(RemoteMessage message) async {
-  // Firebase ya está inicializado en este punto
-  debugPrint("Background message handled in main: ${message.messageId}");
-}
+import 'providers/connectivity_provider.dart';
 
 void main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -38,43 +33,9 @@ void main() async {
     options: DefaultFirebaseOptions.currentPlatform,
   );
 
-  // Registrar handler de background antes de runApp
-  FirebaseMessaging.onBackgroundMessage(_firebaseMessagingBackgroundHandler);
-
-  // INICIALIZACIÓN FORZOSA DE FCM TOKEN AL ARRANCAR (Evita error de Android/Providers)
-  try {
-    debugPrint('FCM: 🚀 Solicitando permisos y token de Firebase de manera global...');
-    final fcm = FirebaseMessaging.instance;
-    await fcm.requestPermission(alert: true, badge: true, sound: true);
-    
-    String? token;
-    if (kIsWeb) {
-      token = await fcm.getToken(vapidKey: 'BHaX3oG1aEDvVulijOZyxYa1txgXhqanCg_CO4ze7zPC5Farv0h2zq1xTuVFM4G2y5OPgD9BdmURZ2kSUqiYDms');
-    } else {
-      token = await fcm.getToken();
-    }
-    debugPrint('FCM: 🚀 Token obtenido satisfactoriamente: $token');
-    
-    // Si ya había alguien con sesión abierta al abrir la app, guardárselo de inmediato
-    final user = FirebaseAuth.instance.currentUser;
-    if (user != null && token != null) {
-      await FirebaseFirestore.instance.collection('users').doc(user.uid).set({
-        'fcmToken': token,
-        'lastTokenUpdate': FieldValue.serverTimestamp(),
-      }, SetOptions(merge: true));
-      debugPrint('FCM: 🚀 Guardo el token global detectando al usuario ${user.email}');
-    }
-
-    fcm.onTokenRefresh.listen((newToken) async {
-      debugPrint('FCM Token renovado globalmente: $newToken');
-      final u = FirebaseAuth.instance.currentUser;
-      if (u != null) {
-         await FirebaseFirestore.instance.collection('users').doc(u.uid).set({'fcmToken': newToken}, SetOptions(merge: true));
-      }
-    });
-  } catch(e) {
-    debugPrint('FCM: ❌ Error grave obteniendo token global: $e');
-  }
+  // Registrar handler de background real (definido en notification_provider.dart)
+  // para que Android sepa despertar la app si está cerrada
+  FirebaseMessaging.onBackgroundMessage(firebaseMessagingBackgroundHandler);
 
   runApp(
     MultiProvider(
@@ -86,6 +47,7 @@ void main() async {
         ChangeNotifierProvider(create: (_) => TableProvider()),
         ChangeNotifierProvider(create: (_) => UserProvider()),
         ChangeNotifierProvider(create: (_) => ConfigProvider()),
+        ChangeNotifierProvider(create: (_) => ConnectivityProvider()),
         // NotificationProvider explícito en root de main para asegurar q su constructor y _init corran
         ChangeNotifierProvider(create: (_) => NotificationProvider(), lazy: false),
         ChangeNotifierProxyProvider<AuthProvider, NotificationProvider>(
@@ -100,13 +62,13 @@ void main() async {
         ),
         ChangeNotifierProvider(create: (_) => ThemeProvider()),
       ],
-      child: const KismaApp(),
+      child: const KimsaApp(),
     ),
   );
 }
 
-class KismaApp extends StatelessWidget {
-  const KismaApp({super.key});
+class KimsaApp extends StatelessWidget {
+  const KimsaApp({super.key});
 
   @override
   Widget build(BuildContext context) {
@@ -120,7 +82,7 @@ class KismaApp extends StatelessWidget {
     }
 
     return MaterialApp(
-      title: 'KIMSA - Pizza & Pasta',
+      title: 'Kimsa - Pizza & Pasta',
       debugShowCheckedModeBanner: false,
       scaffoldMessengerKey: scaffoldMessengerKey,
       themeMode: themeProv.getThemeMode(currentRole),
@@ -144,9 +106,9 @@ class KismaApp extends StatelessWidget {
       home: const AuthWrapper(),
       routes: {
         '/login': (_) => const LoginScreen(),
-        '/waiter': (_) => const WaiterScreen(),
-        '/cashier': (_) => const CashierScreen(),
-        '/admin': (_) => const AdminScreen(),
+        '/waiter': (context) => const WaiterView(),
+        '/cashier': (context) => const CashierView(),
+        '/admin': (context) => const AdminView(),
       },
     );
   }
@@ -194,11 +156,11 @@ class AuthWrapper extends StatelessWidget {
 
               switch (role) {
                 case 'admin':
-                  return const AdminScreen();
+                  return const AdminView();
                 case 'waiter':
-                  return const WaiterScreen();
+                  return const WaiterView();
                 case 'cashier':
-                  return const CashierScreen();
+                  return const CashierView();
                 default:
                   return const LoginScreen();
               }
